@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.PowerManager
 import android.provider.Settings
 import com.aaronhrndz.ultraremapper.adb.AdbLocalManager
+import com.google.android.gms.wearable.ChannelClient
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.MessageEvent
@@ -35,6 +36,17 @@ class CompanionSyncService : WearableListenerService() {
                 val payload = String(event.data, Charsets.UTF_8)
                 handlePhoneCommand(applicationContext, payload, sourceNodeId = event.sourceNodeId)
             }
+            PATH_VOICE_NOTE_STATUS -> {
+                val payload = String(event.data, Charsets.UTF_8)
+                VoiceNotePlayer.onStatusMessage(applicationContext, payload)
+            }
+        }
+    }
+
+    override fun onChannelOpened(channel: ChannelClient.Channel) {
+        super.onChannelOpened(channel)
+        if (channel.path == PATH_VOICE_NOTE_CHANNEL) {
+            VoiceNotePlayer.onChannelOpened(applicationContext, channel)
         }
     }
 
@@ -62,6 +74,8 @@ class CompanionSyncService : WearableListenerService() {
         const val PATH_REQUEST_SYNC = "/ultra_remapper/request_sync"
         const val PATH_CMD = "/ultra_remapper/cmd"
         const val PATH_PHONE_ACTION = "/ultra_remapper/phone_action"
+        const val PATH_VOICE_NOTE_STATUS = "/ultra_remapper/voice_note_status"
+        const val PATH_VOICE_NOTE_CHANNEL = "/ultra_remapper/voice_note_stream"
         const val ACTION_STATE_UPDATED = "com.aaronhrndz.ultraremapper.ACTION_STATE_UPDATED"
 
         private val executor = Executors.newSingleThreadExecutor()

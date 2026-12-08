@@ -93,6 +93,14 @@
     <string name="action_phone_lock">Lock Phone Screen</string>
     <string name="action_phone_dnd">Phone Do Not Disturb</string>
     <string name="action_phone_ha_event">Fire Home Assistant Event</string>
+    <string name="action_phone_whatsapp_audio">Last WhatsApp Audio</string>
+    <string name="voicenote_connecting">Loading audio…</string>
+    <string name="voicenote_downloading">Downloading %d%%</string>
+    <string name="voicenote_playing">Playing %s</string>
+    <string name="voicenote_err_permission">Grant file access on phone</string>
+    <string name="voicenote_err_not_found">No WhatsApp audios found</string>
+    <string name="voicenote_err_timeout">Phone not reachable</string>
+    <string name="voicenote_err_playback">Audio playback error</string>
 
     
     <string name="action_ha_assist">Home Assistant Assist</string>

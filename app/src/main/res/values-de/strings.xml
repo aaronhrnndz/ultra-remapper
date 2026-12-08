@@ -83,6 +83,14 @@
     <string name="action_phone_lock">Smartphone-Bildschirm sperren</string>
     <string name="action_phone_dnd">Smartphone Nicht stören</string>
     <string name="action_phone_ha_event">Home Assistant Event auslösen</string>
+    <string name="action_phone_whatsapp_audio">Letzte WhatsApp-Sprachnachricht</string>
+    <string name="voicenote_connecting">Audio wird geladen…</string>
+    <string name="voicenote_downloading">Herunterladen %d%%</string>
+    <string name="voicenote_playing">Wiedergabe %s</string>
+    <string name="voicenote_err_permission">Dateizugriff am Handy erlauben</string>
+    <string name="voicenote_err_not_found">Keine WhatsApp-Audios gefunden</string>
+    <string name="voicenote_err_timeout">Handy nicht erreichbar</string>
+    <string name="voicenote_err_playback">Wiedergabefehler</string>
 
     <string name="action_ha_assist">Home Assistant Assist</string>
     <string name="action_ha_open">Home Assistant öffnen</string>

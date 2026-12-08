@@ -13,21 +13,28 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.Ringtone
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.MediaStore
+import android.provider.Settings
 import android.view.KeyEvent
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.MessageEvent
+import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.Executors
 
 /**
  * Pure event-driven WearableListenerService on the Phone.
@@ -62,11 +69,14 @@ class PhoneActionListenerService : WearableListenerService() {
 
     companion object {
         const val PATH_PHONE_ACTION = "/ultra_remapper/phone_action"
+        const val PATH_VOICE_NOTE_STATUS = "/ultra_remapper/voice_note_status"
+        const val PATH_VOICE_NOTE_CHANNEL = "/ultra_remapper/voice_note_stream"
         private const val ACTION_STOP_FIND_PHONE = "com.aaronhrndz.ultraremapper.STOP_FIND_PHONE"
         private const val FIND_NOTIF_CHANNEL_ID = "find_my_phone_channel"
         private const val FIND_NOTIF_ID = 9401
 
         private val mainHandler = Handler(Looper.getMainLooper())
+        private val ioExecutor = Executors.newSingleThreadExecutor()
         private val dedupLock = Any()
         private var lastHandledEventTs = 0L
         private var lastHandledWallTime = 0L
@@ -133,7 +143,17 @@ class PhoneActionListenerService : WearableListenerService() {
             }
 
             // Acquire short wake lock so action completes reliably even with screen OFF
-            acquireTempWakeLock(appCtx, if (action == "phone_find") 32000L else 5000L)
+            val wlTimeout = when (action) {
+                "phone_find" -> 32000L
+                "phone_whatsapp_audio" -> 25000L
+                else -> 5000L
+            }
+            acquireTempWakeLock(appCtx, wlTimeout)
+
+            if (action == "phone_whatsapp_audio") {
+                ioExecutor.execute { sendLatestWhatsAppVoiceNote(appCtx) }
+                return
+            }
 
             mainHandler.post {
                 when (action) {
@@ -458,6 +478,124 @@ class PhoneActionListenerService : WearableListenerService() {
             } catch (_: Exception) {
                 Toast.makeText(context, context.getString(R.string.toast_ha_not_installed), Toast.LENGTH_SHORT).show()
             }
+        }
+
+        private fun sendLatestWhatsAppVoiceNote(context: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+                sendVoiceNoteStatus(context, JSONObject().apply {
+                    put("status", "error")
+                    put("error", "permission")
+                })
+                mainHandler.post {
+                    Toast.makeText(context, context.getString(R.string.toast_grant_storage_access), Toast.LENGTH_LONG).show()
+                    try {
+                        val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                            data = Uri.parse("package:${context.packageName}")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(intent)
+                    } catch (_: Exception) {
+                        try {
+                            context.startActivity(
+                                Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } catch (_: Exception) {}
+                    }
+                }
+                return
+            }
+
+            val file = findLatestWhatsAppVoiceNote()
+            if (file == null || !file.exists()) {
+                sendVoiceNoteStatus(context, JSONObject().apply {
+                    put("status", "error")
+                    put("error", "not_found")
+                })
+                return
+            }
+
+            try {
+                val nodes = Tasks.await(Wearable.getNodeClient(context).connectedNodes)
+                if (nodes.isEmpty()) return
+
+                val statusBytes = JSONObject().apply {
+                    put("status", "sending")
+                    put("name", file.name)
+                    put("size", file.length())
+                }.toString().toByteArray(Charsets.UTF_8)
+
+                for (node in nodes) {
+                    try {
+                        Tasks.await(Wearable.getMessageClient(context).sendMessage(node.id, PATH_VOICE_NOTE_STATUS, statusBytes))
+                        val channel = Tasks.await(Wearable.getChannelClient(context).openChannel(node.id, PATH_VOICE_NOTE_CHANNEL))
+                        try {
+                            val out = Tasks.await(Wearable.getChannelClient(context).getOutputStream(channel))
+                            out.use { os ->
+                                file.inputStream().use { ins ->
+                                    val buf = ByteArray(8192)
+                                    while (true) {
+                                        val n = ins.read(buf)
+                                        if (n <= 0) break
+                                        os.write(buf, 0, n)
+                                    }
+                                    os.flush()
+                                }
+                            }
+                        } finally {
+                            try { Tasks.await(Wearable.getChannelClient(context).close(channel)) } catch (_: Exception) {}
+                        }
+                    } catch (_: Exception) {}
+                }
+            } catch (_: Exception) {
+                sendVoiceNoteStatus(context, JSONObject().apply {
+                    put("status", "error")
+                    put("error", "playback")
+                })
+            }
+        }
+
+        private fun sendVoiceNoteStatus(context: Context, payload: JSONObject) {
+            try {
+                val bytes = payload.toString().toByteArray(Charsets.UTF_8)
+                val nodes = Tasks.await(Wearable.getNodeClient(context).connectedNodes)
+                for (node in nodes) {
+                    try {
+                        Tasks.await(Wearable.getMessageClient(context).sendMessage(node.id, PATH_VOICE_NOTE_STATUS, bytes))
+                    } catch (_: Exception) {}
+                }
+            } catch (_: Exception) {}
+        }
+
+        private fun findLatestWhatsAppVoiceNote(): File? {
+            val extStorage = Environment.getExternalStorageDirectory()
+            val candidateRoots = listOf(
+                File(extStorage, "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Voice Notes"),
+                File(extStorage, "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Voice Notes"),
+                File(extStorage, "WhatsApp/Media/WhatsApp Voice Notes")
+            )
+            val audioExts = setOf("opus", "ogg", "m4a", "aac", "mp3", "wav")
+
+            for (root in candidateRoots) {
+                if (!root.exists() || !root.isDirectory) continue
+                val subDirs = root.listFiles { f ->
+                    f.isDirectory && !f.name.startsWith(".") && !f.name.equals("Sent", ignoreCase = true)
+                }?.sortedWith(
+                    compareByDescending<File> { it.name }.thenByDescending { it.lastModified() }
+                ) ?: continue
+
+                for (dir in subDirs) {
+                    val audioFiles = dir.listFiles { f ->
+                        f.isFile && audioExts.contains(f.extension.lowercase())
+                    }
+                    if (!audioFiles.isNullOrEmpty()) {
+                        return audioFiles.maxWithOrNull(
+                            compareBy<File> { it.lastModified() }.thenBy { it.name }
+                        )
+                    }
+                }
+            }
+            return null
         }
     }
 }

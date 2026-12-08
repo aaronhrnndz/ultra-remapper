@@ -93,6 +93,14 @@
     <string name="action_phone_lock">Bloquear pantalla del teléfono</string>
     <string name="action_phone_dnd">Teléfono No Molestar</string>
     <string name="action_phone_ha_event">Disparar evento en Home Assistant</string>
+    <string name="action_phone_whatsapp_audio">Último audio WhatsApp</string>
+    <string name="voicenote_connecting">Cargando audio…</string>
+    <string name="voicenote_downloading">Descargando %d%%</string>
+    <string name="voicenote_playing">Reproduciendo %s</string>
+    <string name="voicenote_err_permission">Permiso de archivos en móvil</string>
+    <string name="voicenote_err_not_found">Sin audios de WhatsApp</string>
+    <string name="voicenote_err_timeout">Móvil no conectado</string>
+    <string name="voicenote_err_playback">Error al reproducir audio</string>
 
     
     <string name="action_ha_assist">Home Assistant Assist (Voz)</string>

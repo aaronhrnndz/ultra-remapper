@@ -83,6 +83,14 @@
     <string name="action_phone_lock">Verrouiller l’écran du téléphone</string>
     <string name="action_phone_dnd">Téléphone Ne pas déranger</string>
     <string name="action_phone_ha_event">Déclencher un événement Home Assistant</string>
+    <string name="action_phone_whatsapp_audio">Dernier audio WhatsApp</string>
+    <string name="voicenote_connecting">Chargement audio…</string>
+    <string name="voicenote_downloading">Téléchargement %d%%</string>
+    <string name="voicenote_playing">Lecture %s</string>
+    <string name="voicenote_err_permission">Autoriser fichiers sur téléphone</string>
+    <string name="voicenote_err_not_found">Aucun audio WhatsApp trouvé</string>
+    <string name="voicenote_err_timeout">Téléphone inaccessible</string>
+    <string name="voicenote_err_playback">Erreur de lecture audio</string>
 
     <string name="action_ha_assist">Home Assistant Assist</string>
     <string name="action_ha_open">Ouvrir Home Assistant</string>

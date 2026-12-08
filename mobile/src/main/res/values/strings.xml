@@ -110,6 +110,8 @@
     <string name="action_phone_lock">Lock Phone Screen</string>
     <string name="action_phone_dnd">Phone Do Not Disturb</string>
     <string name="action_phone_ha_event">Fire Home Assistant Event</string>
+    <string name="action_phone_whatsapp_audio">Last WhatsApp Audio</string>
+    <string name="toast_grant_storage_access">Grant All Files Access to read WhatsApp voice notes</string>
     <string name="action_ha_assist">Home Assistant Assist (Voice)</string>
     <string name="action_play_pause">Play / Pause</string>
     <string name="action_next">Next Track</string>

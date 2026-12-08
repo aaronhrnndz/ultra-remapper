@@ -110,6 +110,8 @@
     <string name="action_phone_lock">Smartphone-Bildschirm sperren</string>
     <string name="action_phone_dnd">Smartphone Nicht stören</string>
     <string name="action_phone_ha_event">Home Assistant Event auslösen</string>
+    <string name="action_phone_whatsapp_audio">Letzte WhatsApp-Sprachnachricht</string>
+    <string name="toast_grant_storage_access">Dateizugriff für WhatsApp-Sprachnachrichten erlauben</string>
     <string name="action_ha_assist">Home Assistant Assist (Sprache)</string>
     <string name="action_play_pause">Wiedergabe / Pause</string>
     <string name="action_next">Nächster Titel</string>

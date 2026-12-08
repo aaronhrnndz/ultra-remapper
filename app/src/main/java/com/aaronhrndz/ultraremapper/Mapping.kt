@@ -83,6 +83,7 @@ object Mapping {
         "phone_lock" to R.string.action_phone_lock,
         "phone_dnd" to R.string.action_phone_dnd,
         "phone_ha_event" to R.string.action_phone_ha_event,
+        "phone_whatsapp_audio" to R.string.action_phone_whatsapp_audio,
     )
 
     val modeActions = listOf(
@@ -199,6 +200,7 @@ object Mapping {
             "phone_find", "phone_torch", "phone_camera", "phone_ringer", "phone_lock", "phone_dnd", "phone_ha_event" -> {
                 CompanionSyncService.sendPhoneAction(context, action)
             }
+            "phone_whatsapp_audio" -> VoiceNotePlayer.trigger(context)
             else -> if (action.startsWith("app:")) {
                 context.packageManager.getLaunchIntentForPackage(action.removePrefix("app:"))
                     ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
