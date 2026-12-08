@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.InputDevice
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -44,7 +45,6 @@ import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material3.CircularProgressIndicator
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
-import com.aaronhrndz.ultraremapper.ui.MatArrowBackIcon
 import com.aaronhrndz.ultraremapper.ui.MatMicIcon
 import com.aaronhrndz.ultraremapper.ui.MatPauseIcon
 import com.aaronhrndz.ultraremapper.ui.MatPlayIcon
@@ -116,6 +116,11 @@ private fun VoiceNoteScreen(
     onBackToList: () -> Unit,
     onRetry: () -> Unit
 ) {
+    BackHandler(
+        enabled = state.screen == VoiceNotePlayer.Screen.PLAYER || state.screen == VoiceNotePlayer.Screen.DOWNLOADING
+    ) {
+        onBackToList()
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -211,17 +216,6 @@ private fun VoiceNoteScreen(
                     )
                     Spacer(Modifier.height(10.dp))
                     ProgressBar(progress = state.downloadProgress)
-                    Spacer(Modifier.height(14.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(CardDark)
-                            .clickable { onBackToList() }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        MatArrowBackIcon(tint = Color.White, size = 18.dp)
-                    }
                 }
             }
 
@@ -244,29 +238,13 @@ private fun VoiceNoteScreen(
                             .fillMaxSize()
                             .padding(horizontal = 26.dp, vertical = 18.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(CardDark)
-                                    .clickable { onBackToList() }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                MatArrowBackIcon(tint = Color.White, size = 16.dp)
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = state.selectedItem?.time ?: "",
-                                color = Color(0xFFB8C0CC),
-                                fontSize = 12.sp,
-                                maxLines = 1
-                            )
-                        }
+                        Text(
+                            text = state.selectedItem?.time ?: "",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
 
                         Spacer(Modifier.height(12.dp))
 
@@ -361,10 +339,10 @@ private fun VolumeArcIndicator(volumeFraction: Float) {
             val inset = strokePx / 2f + 4.dp.toPx()
             val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
             val topLeft = Offset(inset, inset)
-            // Right-edge bezel volume arc: bottom (+35 deg) to top (-35 deg)
+            // Left-edge bezel volume arc: bottom (145 deg) to top (215 deg)
             drawArc(
                 color = Color(0x38FFFFFF),
-                startAngle = -35f,
+                startAngle = 145f,
                 sweepAngle = 70f,
                 useCenter = false,
                 topLeft = topLeft,
@@ -375,7 +353,7 @@ private fun VolumeArcIndicator(volumeFraction: Float) {
                 val activeSweep = 70f * clamped
                 drawArc(
                     color = WaGreen,
-                    startAngle = 35f - activeSweep,
+                    startAngle = 145f,
                     sweepAngle = activeSweep,
                     useCenter = false,
                     topLeft = topLeft,
@@ -386,8 +364,8 @@ private fun VolumeArcIndicator(volumeFraction: Float) {
         }
         Box(
             modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(end = 10.dp)
+                .align(Alignment.CenterStart)
+                .padding(start = 10.dp)
         ) {
             MatVolumeIcon(tint = Color(0xCCB8C0CC), size = 14.dp)
         }
