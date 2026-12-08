@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -16,17 +17,19 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Compact system overlay showing WhatsApp voice note loading, download progress,
- * playback progress, or error state on the watch. Tapping dismisses/stops.
+ * Compact borderless system overlay showing WhatsApp voice note picker,
+ * loading, download progress, playback progress, or error state on the watch.
  */
 object VoiceNoteOverlayManager {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var activeContainer: VoiceNoteCardView? = null
+    private var activeView: View? = null
+    private var activeCardView: VoiceNoteCardView? = null
     private var activeWm: WindowManager? = null
     private var autoDismissRunnable: Runnable? = null
     private var onTapCallback: (() -> Unit)? = null
@@ -36,20 +39,76 @@ object VoiceNoteOverlayManager {
     }
 
     fun showLoading(context: Context, text: String) {
-        showOrUpdate(context, text, progress = 0f, indeterminate = true, isError = false)
+        showOrUpdatePill(context, text, progress = 0f, indeterminate = true, isError = false)
     }
 
     fun updateProgress(context: Context, text: String, progress: Float, indeterminate: Boolean = false) {
-        showOrUpdate(context, text, progress = progress.coerceIn(0f, 1f), indeterminate = indeterminate, isError = false)
+        showOrUpdatePill(context, text, progress = progress.coerceIn(0f, 1f), indeterminate = indeterminate, isError = false)
     }
 
     fun showError(context: Context, text: String, autoDismissMs: Long = 2200L) {
-        showOrUpdate(context, text, progress = 1f, indeterminate = false, isError = true)
+        showOrUpdatePill(context, text, progress = 1f, indeterminate = false, isError = true)
         mainHandler.post {
             autoDismissRunnable?.let { mainHandler.removeCallbacks(it) }
             val r = Runnable { dismiss() }
             autoDismissRunnable = r
             mainHandler.postDelayed(r, autoDismissMs)
+        }
+    }
+
+    fun showPicker(
+        context: Context,
+        items: List<VoiceNotePlayer.VoiceNoteItem>,
+        onSelect: (VoiceNotePlayer.VoiceNoteItem) -> Unit,
+        onDismiss: () -> Unit
+    ) {
+        val appCtx = context.applicationContext
+        val a11ySvc = BottomButtonService.instance
+        if (a11ySvc == null && !Settings.canDrawOverlays(appCtx)) return
+
+        mainHandler.post {
+            autoDismissRunnable?.let { mainHandler.removeCallbacks(it) }
+            autoDismissRunnable = null
+            dismissNow()
+
+            try {
+                val winCtx: Context = a11ySvc ?: appCtx
+                val dm = winCtx.resources.displayMetrics
+                val screenMinPx = min(dm.widthPixels, dm.heightPixels).toFloat()
+                val maxWidthPx = (screenMinPx * 0.82f).roundToInt().coerceAtLeast(160)
+                val maxHeightPx = (screenMinPx * 0.72f).roundToInt().coerceAtLeast(140)
+
+                val picker = VoiceNotePickerView(
+                    context = winCtx,
+                    maxWidthPx = maxWidthPx,
+                    maxHeightPx = maxHeightPx,
+                    items = items,
+                    onSelect = onSelect,
+                    onClose = onDismiss
+                )
+
+                val params = WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT
+                ).apply {
+                    gravity = Gravity.CENTER
+                    alpha = 1.0f
+                    windowAnimations = 0
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        layoutInDisplayCutoutMode =
+                            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
+                }
+
+                if (attachWindow(winCtx, appCtx, a11ySvc, picker, params)) {
+                    activeView = picker
+                }
+            } catch (_: Throwable) {
+                dismissNow()
+            }
         }
     }
 
@@ -60,9 +119,10 @@ object VoiceNoteOverlayManager {
     private fun dismissNow() {
         autoDismissRunnable?.let { mainHandler.removeCallbacks(it) }
         autoDismissRunnable = null
-        val view = activeContainer
+        val view = activeView
         val wm = activeWm
-        activeContainer = null
+        activeView = null
+        activeCardView = null
         activeWm = null
         if (view != null && wm != null) {
             try {
@@ -75,7 +135,7 @@ object VoiceNoteOverlayManager {
         }
     }
 
-    private fun showOrUpdate(
+    private fun showOrUpdatePill(
         context: Context,
         text: String,
         progress: Float,
@@ -90,7 +150,7 @@ object VoiceNoteOverlayManager {
             autoDismissRunnable?.let { mainHandler.removeCallbacks(it) }
             autoDismissRunnable = null
 
-            val existing = activeContainer
+            val existing = activeCardView
             if (existing != null && existing.isAttachedToWindow) {
                 existing.update(text, progress, indeterminate, isError)
                 return@post
@@ -99,11 +159,6 @@ object VoiceNoteOverlayManager {
             dismissNow()
             try {
                 val winCtx: Context = a11ySvc ?: appCtx
-                val primaryWm = winCtx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return@post
-                val fallbackWm = if (a11ySvc != null && Settings.canDrawOverlays(appCtx)) {
-                    appCtx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
-                } else null
-
                 val dm = winCtx.resources.displayMetrics
                 val screenMinPx = min(dm.widthPixels, dm.heightPixels).toFloat()
                 val maxWidthPx = (screenMinPx * 0.80f).roundToInt().coerceAtLeast(120)
@@ -115,14 +170,11 @@ object VoiceNoteOverlayManager {
                     }
                 }
 
-                val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-
-                fun makeParams(windowType: Int) = WindowManager.LayoutParams(
+                val params = WindowManager.LayoutParams(
                     WindowManager.LayoutParams.WRAP_CONTENT,
                     WindowManager.LayoutParams.WRAP_CONTENT,
-                    windowType,
-                    flags,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT
                 ).apply {
                     gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
@@ -135,33 +187,132 @@ object VoiceNoteOverlayManager {
                     }
                 }
 
-                val usedWm: WindowManager
-                if (a11ySvc != null) {
-                    var addedTrusted = false
-                    try {
-                        primaryWm.addView(card, makeParams(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY))
-                        addedTrusted = true
-                    } catch (_: Throwable) {
-                        addedTrusted = false
-                    }
-                    if (addedTrusted) {
-                        usedWm = primaryWm
-                    } else if (fallbackWm != null) {
-                        usedWm = fallbackWm
-                        usedWm.addView(card, makeParams(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY))
-                    } else {
-                        return@post
-                    }
-                } else {
-                    usedWm = primaryWm
-                    usedWm.addView(card, makeParams(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY))
+                if (attachWindow(winCtx, appCtx, a11ySvc, card, params)) {
+                    activeView = card
+                    activeCardView = card
                 }
-
-                activeContainer = card
-                activeWm = usedWm
             } catch (_: Throwable) {
                 dismissNow()
             }
+        }
+    }
+
+    private fun attachWindow(
+        winCtx: Context,
+        appCtx: Context,
+        a11ySvc: BottomButtonService?,
+        view: View,
+        params: WindowManager.LayoutParams
+    ): Boolean {
+        val primaryWm = winCtx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return false
+        val fallbackWm = if (a11ySvc != null && Settings.canDrawOverlays(appCtx)) {
+            appCtx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+        } else null
+
+        if (a11ySvc != null) {
+            try {
+                params.type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+                primaryWm.addView(view, params)
+                activeWm = primaryWm
+                return true
+            } catch (_: Throwable) {}
+            if (fallbackWm != null) {
+                params.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                fallbackWm.addView(view, params)
+                activeWm = fallbackWm
+                return true
+            }
+            return false
+        } else {
+            params.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            primaryWm.addView(view, params)
+            activeWm = primaryWm
+            return true
+        }
+    }
+
+    private class VoiceNotePickerView(
+        context: Context,
+        private val maxWidthPx: Int,
+        private val maxHeightPx: Int,
+        items: List<VoiceNotePlayer.VoiceNoteItem>,
+        onSelect: (VoiceNotePlayer.VoiceNoteItem) -> Unit,
+        onClose: () -> Unit
+    ) : LinearLayout(context) {
+        private val density = context.resources.displayMetrics.density
+        private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(242, 18, 22, 28)
+            style = Paint.Style.FILL
+        }
+        private val bgRect = RectF()
+
+        init {
+            orientation = VERTICAL
+            setWillNotDraw(false)
+            val padH = (14f * density).roundToInt()
+            val padV = (10f * density).roundToInt()
+            setPadding(padH, padV, padH, padV)
+
+            val header = LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 0, 0, (6f * density).roundToInt())
+            }
+            val title = TextView(context).apply {
+                text = context.getString(R.string.voicenote_picker_title)
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.DEFAULT_BOLD
+                maxLines = 1
+                layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val closeBtn = TextView(context).apply {
+                text = "✕"
+                setTextColor(Color.argb(200, 255, 255, 255))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setPadding((8f * density).roundToInt(), (2f * density).roundToInt(), (4f * density).roundToInt(), (2f * density).roundToInt())
+                setOnClickListener { onClose() }
+            }
+            header.addView(title)
+            header.addView(closeBtn)
+            addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+            val scroll = ScrollView(context).apply {
+                isVerticalScrollBarEnabled = false
+            }
+            val listCol = LinearLayout(context).apply {
+                orientation = VERTICAL
+            }
+
+            for (item in items) {
+                val row = TextView(context).apply {
+                    text = "${item.time}  ·  ${item.sizeKb} KB"
+                    setTextColor(Color.WHITE)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                    maxLines = 1
+                    val rowPadV = (7f * density).roundToInt()
+                    val rowPadH = (6f * density).roundToInt()
+                    setPadding(rowPadH, rowPadV, rowPadH, rowPadV)
+                    setOnClickListener { onSelect(item) }
+                }
+                listCol.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            }
+
+            scroll.addView(listCol, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val wSpec = MeasureSpec.makeMeasureSpec(maxWidthPx, MeasureSpec.EXACTLY)
+            val hSpec = MeasureSpec.makeMeasureSpec(maxHeightPx, MeasureSpec.AT_MOST)
+            super.onMeasure(wSpec, hSpec)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            bgRect.set(0f, 0f, width.toFloat(), height.toFloat())
+            val radius = 20f * density
+            canvas.drawRoundRect(bgRect, radius, radius, bgPaint)
+            super.onDraw(canvas)
         }
     }
 
@@ -170,11 +321,6 @@ object VoiceNoteOverlayManager {
         private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(235, 18, 22, 28)
             style = Paint.Style.FILL
-        }
-        private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(90, 37, 211, 102)
-            style = Paint.Style.STROKE
-            strokeWidth = 1.5f * density
         }
         private val bgRect = RectF()
         private val labelView: TextView
@@ -208,11 +354,6 @@ object VoiceNoteOverlayManager {
 
         fun update(text: String, progress: Float, indeterminate: Boolean, isError: Boolean) {
             labelView.text = text
-            borderPaint.color = if (isError) {
-                Color.argb(140, 255, 82, 82)
-            } else {
-                Color.argb(110, 37, 211, 102)
-            }
             barView.setState(progress, indeterminate, isError)
             invalidate()
         }
@@ -223,11 +364,9 @@ object VoiceNoteOverlayManager {
         }
 
         override fun onDraw(canvas: Canvas) {
-            val inset = borderPaint.strokeWidth / 2f
-            bgRect.set(inset, inset, width - inset, height - inset)
+            bgRect.set(0f, 0f, width.toFloat(), height.toFloat())
             val radius = 18f * density
             canvas.drawRoundRect(bgRect, radius, radius, bgPaint)
-            canvas.drawRoundRect(bgRect, radius, radius, borderPaint)
             super.onDraw(canvas)
         }
     }

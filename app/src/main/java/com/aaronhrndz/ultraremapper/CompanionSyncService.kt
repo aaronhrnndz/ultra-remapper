@@ -40,6 +40,10 @@ class CompanionSyncService : WearableListenerService() {
                 val payload = String(event.data, Charsets.UTF_8)
                 VoiceNotePlayer.onStatusMessage(applicationContext, payload)
             }
+            PATH_VOICE_NOTE_LIST -> {
+                val payload = String(event.data, Charsets.UTF_8)
+                VoiceNotePlayer.onListMessage(applicationContext, payload)
+            }
         }
     }
 
@@ -76,6 +80,7 @@ class CompanionSyncService : WearableListenerService() {
         const val PATH_PHONE_ACTION = "/ultra_remapper/phone_action"
         const val PATH_VOICE_NOTE_STATUS = "/ultra_remapper/voice_note_status"
         const val PATH_VOICE_NOTE_CHANNEL = "/ultra_remapper/voice_note_stream"
+        const val PATH_VOICE_NOTE_LIST = "/ultra_remapper/voice_note_list"
         const val ACTION_STATE_UPDATED = "com.aaronhrndz.ultraremapper.ACTION_STATE_UPDATED"
 
         private val executor = Executors.newSingleThreadExecutor()

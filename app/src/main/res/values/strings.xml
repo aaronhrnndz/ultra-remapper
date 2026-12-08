@@ -101,6 +101,8 @@
     <string name="voicenote_err_not_found">No WhatsApp audios found</string>
     <string name="voicenote_err_timeout">Phone not reachable</string>
     <string name="voicenote_err_playback">Audio playback error</string>
+    <string name="voicenote_picker_title">WhatsApp Audios</string>
+    <string name="voicenote_unplayed_empty">All recent played</string>
 
     
     <string name="action_ha_assist">Home Assistant Assist</string>

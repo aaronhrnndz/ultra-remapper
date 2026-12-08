@@ -21,7 +21,13 @@ import java.util.concurrent.Executors
  * receiving it via Wear OS ChannelClient with live progress overlay, and playing it on the watch.
  */
 object VoiceNotePlayer {
-    private enum class State { IDLE, CONNECTING, DOWNLOADING, PLAYING }
+    data class VoiceNoteItem(
+        val id: String,
+        val time: String,
+        val sizeKb: Long
+    )
+
+    private enum class State { IDLE, CONNECTING, PICKING, DOWNLOADING, PLAYING }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val ioExecutor = Executors.newSingleThreadExecutor()
@@ -59,6 +65,62 @@ object VoiceNotePlayer {
 
         scheduleTimeout(appCtx)
         CompanionSyncService.sendPhoneAction(appCtx, "phone_whatsapp_audio")
+    }
+
+    fun onListMessage(context: Context, jsonStr: String) {
+        val appCtx = context.applicationContext
+        if (cancelled) return
+        cancelTimeout()
+        try {
+            val obj = JSONObject(jsonStr)
+            val arr = obj.optJSONArray("items")
+            val items = mutableListOf<VoiceNoteItem>()
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val it = arr.optJSONObject(i) ?: continue
+                    val id = it.optString("id")
+                    if (id.isNotBlank()) {
+                        items.add(
+                            VoiceNoteItem(
+                                id = id,
+                                time = it.optString("time", ""),
+                                sizeKb = it.optLong("sizeKb", 1L)
+                            )
+                        )
+                    }
+                }
+            }
+            if (items.isEmpty()) {
+                state = State.IDLE
+                releaseWakeLock()
+                VoiceNoteOverlayManager.showError(appCtx, appCtx.getString(R.string.voicenote_err_not_found))
+                return
+            }
+            state = State.PICKING
+            VoiceNoteOverlayManager.showPicker(
+                appCtx,
+                items,
+                onSelect = { item -> requestPlay(appCtx, item) },
+                onDismiss = { stop(appCtx) }
+            )
+        } catch (_: Exception) {
+            state = State.IDLE
+            releaseWakeLock()
+            VoiceNoteOverlayManager.showError(appCtx, appCtx.getString(R.string.voicenote_err_playback))
+        }
+    }
+
+    private fun requestPlay(context: Context, item: VoiceNoteItem) {
+        val appCtx = context.applicationContext
+        cancelled = false
+        expectedSize = -1L
+        expectedExt = item.id.substringAfterLast('.', "opus").ifBlank { "opus" }
+        state = State.CONNECTING
+        acquireWakeLock(appCtx, 60_000L)
+        VoiceNoteOverlayManager.setOnTapListener { stop(appCtx) }
+        VoiceNoteOverlayManager.showLoading(appCtx, appCtx.getString(R.string.voicenote_connecting))
+        scheduleTimeout(appCtx)
+        CompanionSyncService.sendPhoneAction(appCtx, "phone_whatsapp_audio_play:${item.id}")
     }
 
     fun onStatusMessage(context: Context, jsonStr: String) {

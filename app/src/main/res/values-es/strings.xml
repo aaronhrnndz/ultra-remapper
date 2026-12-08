@@ -101,6 +101,8 @@
     <string name="voicenote_err_not_found">Sin audios de WhatsApp</string>
     <string name="voicenote_err_timeout">Móvil no conectado</string>
     <string name="voicenote_err_playback">Error al reproducir audio</string>
+    <string name="voicenote_picker_title">Audios WhatsApp</string>
+    <string name="voicenote_unplayed_empty">Todos escuchados</string>
 
     
     <string name="action_ha_assist">Home Assistant Assist (Voz)</string>

@@ -91,6 +91,8 @@
     <string name="voicenote_err_not_found">Aucun audio WhatsApp trouvé</string>
     <string name="voicenote_err_timeout">Téléphone inaccessible</string>
     <string name="voicenote_err_playback">Erreur de lecture audio</string>
+    <string name="voicenote_picker_title">Audios WhatsApp</string>
+    <string name="voicenote_unplayed_empty">Tous écoutés</string>
 
     <string name="action_ha_assist">Home Assistant Assist</string>
     <string name="action_ha_open">Ouvrir Home Assistant</string>
