@@ -11,14 +11,19 @@ import android.os.PowerManager
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.ChannelClient
 import com.google.android.gms.wearable.Wearable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.Executors
 
 /**
- * Coordinates requesting the latest WhatsApp Voice Note from the phone companion,
- * receiving it via Wear OS ChannelClient with live progress overlay, and playing it on the watch.
+ * Coordinates requesting recent WhatsApp Voice Notes from the phone companion,
+ * receiving the selected file via Wear OS ChannelClient, and playing it on the watch
+ * with pause/resume, playback speed (1x / 1.5x / 2x), and bezel volume control.
  */
 object VoiceNotePlayer {
     data class VoiceNoteItem(
@@ -27,13 +32,27 @@ object VoiceNotePlayer {
         val sizeKb: Long
     )
 
-    private enum class State { IDLE, CONNECTING, PICKING, DOWNLOADING, PLAYING }
+    enum class Screen { LOADING_LIST, LIST, DOWNLOADING, PLAYER, ERROR }
+
+    data class UiState(
+        val screen: Screen = Screen.LOADING_LIST,
+        val items: List<VoiceNoteItem> = emptyList(),
+        val selectedItem: VoiceNoteItem? = null,
+        val downloadProgress: Float = 0f,
+        val downloadPercent: Int = 0,
+        val isPlaying: Boolean = false,
+        val currentPosMs: Int = 0,
+        val durationMs: Int = 0,
+        val speed: Float = 1.0f,
+        val errorMessage: String? = null
+    )
+
+    private val _uiState = MutableStateFlow(UiState())
+    val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val ioExecutor = Executors.newSingleThreadExecutor()
 
-    @Volatile
-    private var state: State = State.IDLE
     @Volatile
     private var expectedSize: Long = -1L
     @Volatile
@@ -47,23 +66,25 @@ object VoiceNotePlayer {
     private var timeoutRunnable: Runnable? = null
     private var progressRunnable: Runnable? = null
 
-    fun trigger(context: Context) {
+    fun openList(context: Context) {
         val appCtx = context.applicationContext
-        if (state != State.IDLE) {
-            stop(appCtx)
-            return
-        }
-
+        stopMediaOnly(appCtx)
+        cancelTimeout()
         cancelled = false
-        expectedSize = -1L
-        expectedExt = "opus"
-        state = State.CONNECTING
-
+        _uiState.update {
+            it.copy(
+                screen = Screen.LOADING_LIST,
+                selectedItem = null,
+                downloadProgress = 0f,
+                downloadPercent = 0,
+                isPlaying = false,
+                currentPosMs = 0,
+                durationMs = 0,
+                errorMessage = null
+            )
+        }
         acquireWakeLock(appCtx, 60_000L)
-        VoiceNoteOverlayManager.setOnTapListener { stop(appCtx) }
-        VoiceNoteOverlayManager.showLoading(appCtx, appCtx.getString(R.string.voicenote_connecting))
-
-        scheduleTimeout(appCtx)
+        scheduleTimeout(appCtx, Screen.LOADING_LIST)
         CompanionSyncService.sendPhoneAction(appCtx, "phone_whatsapp_audio")
     }
 
@@ -91,35 +112,53 @@ object VoiceNotePlayer {
                 }
             }
             if (items.isEmpty()) {
-                state = State.IDLE
                 releaseWakeLock()
-                VoiceNoteOverlayManager.showError(appCtx, appCtx.getString(R.string.voicenote_err_not_found))
+                _uiState.update {
+                    it.copy(
+                        screen = Screen.ERROR,
+                        errorMessage = appCtx.getString(R.string.voicenote_err_not_found)
+                    )
+                }
                 return
             }
-            state = State.PICKING
-            VoiceNoteOverlayManager.showPicker(
-                appCtx,
-                items,
-                onSelect = { item -> requestPlay(appCtx, item) },
-                onDismiss = { stop(appCtx) }
-            )
+            _uiState.update {
+                it.copy(
+                    screen = Screen.LIST,
+                    items = items,
+                    errorMessage = null
+                )
+            }
         } catch (_: Exception) {
-            state = State.IDLE
             releaseWakeLock()
-            VoiceNoteOverlayManager.showError(appCtx, appCtx.getString(R.string.voicenote_err_playback))
+            _uiState.update {
+                it.copy(
+                    screen = Screen.ERROR,
+                    errorMessage = appCtx.getString(R.string.voicenote_err_playback)
+                )
+            }
         }
     }
 
-    private fun requestPlay(context: Context, item: VoiceNoteItem) {
+    fun requestPlay(context: Context, item: VoiceNoteItem) {
         val appCtx = context.applicationContext
+        stopMediaOnly(appCtx)
         cancelled = false
         expectedSize = -1L
         expectedExt = item.id.substringAfterLast('.', "opus").ifBlank { "opus" }
-        state = State.CONNECTING
+        _uiState.update {
+            it.copy(
+                screen = Screen.DOWNLOADING,
+                selectedItem = item,
+                downloadProgress = 0f,
+                downloadPercent = 0,
+                isPlaying = false,
+                currentPosMs = 0,
+                durationMs = 0,
+                errorMessage = null
+            )
+        }
         acquireWakeLock(appCtx, 60_000L)
-        VoiceNoteOverlayManager.setOnTapListener { stop(appCtx) }
-        VoiceNoteOverlayManager.showLoading(appCtx, appCtx.getString(R.string.voicenote_connecting))
-        scheduleTimeout(appCtx)
+        scheduleTimeout(appCtx, Screen.DOWNLOADING)
         CompanionSyncService.sendPhoneAction(appCtx, "phone_whatsapp_audio_play:${item.id}")
     }
 
@@ -134,24 +173,28 @@ object VoiceNotePlayer {
                     expectedSize = obj.optLong("size", -1L)
                     val name = obj.optString("name", "last_voice.opus")
                     expectedExt = name.substringAfterLast('.', "opus").ifBlank { "opus" }
-                    state = State.DOWNLOADING
-                    VoiceNoteOverlayManager.updateProgress(
-                        appCtx,
-                        appCtx.getString(R.string.voicenote_downloading, 0),
-                        progress = 0f,
-                        indeterminate = expectedSize <= 0L
-                    )
+                    _uiState.update {
+                        it.copy(
+                            screen = Screen.DOWNLOADING,
+                            downloadProgress = 0f,
+                            downloadPercent = 0
+                        )
+                    }
                 }
                 "error" -> {
                     cancelTimeout()
-                    state = State.IDLE
                     releaseWakeLock()
                     val msgRes = when (obj.optString("error")) {
                         "permission" -> R.string.voicenote_err_permission
                         "not_found" -> R.string.voicenote_err_not_found
                         else -> R.string.voicenote_err_playback
                     }
-                    VoiceNoteOverlayManager.showError(appCtx, appCtx.getString(msgRes))
+                    _uiState.update {
+                        it.copy(
+                            screen = Screen.ERROR,
+                            errorMessage = appCtx.getString(msgRes)
+                        )
+                    }
                 }
             }
         } catch (_: Exception) {}
@@ -167,8 +210,6 @@ object VoiceNotePlayer {
         }
 
         cancelTimeout()
-        state = State.DOWNLOADING
-
         ioExecutor.execute {
             val outFile = File(appCtx.cacheDir, "last_wa_voice.$expectedExt")
             var totalRead = 0L
@@ -187,12 +228,12 @@ object VoiceNotePlayer {
                                 val pct = ((totalRead * 100L) / expectedSize).toInt().coerceIn(0, 100)
                                 if (pct != lastReportedPct) {
                                     lastReportedPct = pct
-                                    VoiceNoteOverlayManager.updateProgress(
-                                        appCtx,
-                                        appCtx.getString(R.string.voicenote_downloading, pct),
-                                        progress = pct / 100f,
-                                        indeterminate = false
-                                    )
+                                    _uiState.update {
+                                        it.copy(
+                                            downloadProgress = pct / 100f,
+                                            downloadPercent = pct
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -207,9 +248,13 @@ object VoiceNotePlayer {
 
             if (cancelled) return@execute
             if (totalRead <= 0L || !outFile.exists()) {
-                state = State.IDLE
                 releaseWakeLock()
-                VoiceNoteOverlayManager.showError(appCtx, appCtx.getString(R.string.voicenote_err_playback))
+                _uiState.update {
+                    it.copy(
+                        screen = Screen.ERROR,
+                        errorMessage = appCtx.getString(R.string.voicenote_err_playback)
+                    )
+                }
                 return@execute
             }
 
@@ -235,7 +280,7 @@ object VoiceNotePlayer {
                         if (change == AudioManager.AUDIOFOCUS_LOSS ||
                             change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
                         ) {
-                            stop(context)
+                            pauseInternal()
                         }
                     }
                     .build()
@@ -243,47 +288,148 @@ object VoiceNotePlayer {
                 audio.requestAudioFocus(req)
             }
 
+            val currentSpeed = _uiState.value.speed
             val mp = MediaPlayer().apply {
                 setAudioAttributes(attrs)
                 setDataSource(file.absolutePath)
-                setOnCompletionListener { stop(context) }
+                setOnCompletionListener {
+                    progressRunnable?.let { mainHandler.removeCallbacks(it) }
+                    _uiState.update {
+                        it.copy(
+                            isPlaying = false,
+                            currentPosMs = it.durationMs
+                        )
+                    }
+                }
                 setOnErrorListener { _, _, _ ->
-                    state = State.IDLE
                     stopMediaOnly(context)
                     releaseWakeLock()
-                    VoiceNoteOverlayManager.showError(context, context.getString(R.string.voicenote_err_playback))
+                    _uiState.update {
+                        it.copy(
+                            screen = Screen.ERROR,
+                            isPlaying = false,
+                            errorMessage = context.getString(R.string.voicenote_err_playback)
+                        )
+                    }
                     true
                 }
                 prepare()
+                try {
+                    playbackParams = playbackParams.setSpeed(currentSpeed)
+                } catch (_: Exception) {}
                 start()
             }
             mediaPlayer = mp
-            state = State.PLAYING
-            startPlaybackProgressLoop(context, mp)
+            _uiState.update {
+                it.copy(
+                    screen = Screen.PLAYER,
+                    isPlaying = true,
+                    currentPosMs = 0,
+                    durationMs = mp.duration.coerceAtLeast(1)
+                )
+            }
+            startPlaybackProgressLoop(mp)
         } catch (_: Exception) {
-            state = State.IDLE
             stopMediaOnly(context)
             releaseWakeLock()
-            VoiceNoteOverlayManager.showError(context, context.getString(R.string.voicenote_err_playback))
+            _uiState.update {
+                it.copy(
+                    screen = Screen.ERROR,
+                    isPlaying = false,
+                    errorMessage = context.getString(R.string.voicenote_err_playback)
+                )
+            }
         }
     }
 
-    private fun startPlaybackProgressLoop(context: Context, mp: MediaPlayer) {
+    fun togglePlayPause() {
+        val mp = mediaPlayer ?: return
+        try {
+            if (mp.isPlaying) {
+                pauseInternal()
+            } else {
+                try {
+                    mp.playbackParams = mp.playbackParams.setSpeed(_uiState.value.speed)
+                } catch (_: Exception) {}
+                mp.start()
+                _uiState.update { it.copy(isPlaying = true) }
+                startPlaybackProgressLoop(mp)
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun pauseInternal() {
+        try {
+            mediaPlayer?.let { if (it.isPlaying) it.pause() }
+        } catch (_: Exception) {}
+        progressRunnable?.let { mainHandler.removeCallbacks(it) }
+        _uiState.update { it.copy(isPlaying = false) }
+    }
+
+    fun cycleSpeed() {
+        val next = when (_uiState.value.speed) {
+            1.0f -> 1.5f
+            1.5f -> 2.0f
+            else -> 1.0f
+        }
+        _uiState.update { it.copy(speed = next) }
+        val mp = mediaPlayer ?: return
+        try {
+            val wasPlaying = mp.isPlaying
+            mp.playbackParams = mp.playbackParams.setSpeed(next)
+            if (!wasPlaying && mp.isPlaying) {
+                mp.pause()
+            }
+        } catch (_: Exception) {}
+    }
+
+    fun backToList(context: Context) {
+        val appCtx = context.applicationContext
+        cancelled = true
+        cancelTimeout()
+        stopMediaOnly(appCtx)
+        if (_uiState.value.items.isNotEmpty()) {
+            _uiState.update {
+                it.copy(
+                    screen = Screen.LIST,
+                    selectedItem = null,
+                    isPlaying = false,
+                    currentPosMs = 0,
+                    durationMs = 0
+                )
+            }
+        } else {
+            openList(appCtx)
+        }
+    }
+
+    fun adjustVolume(context: Context, direction: Int) {
+        try {
+            val audio = context.getSystemService(AudioManager::class.java) ?: return
+            audio.adjustStreamVolume(
+                AudioManager.STREAM_MUSIC,
+                if (direction > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
+                AudioManager.FLAG_SHOW_UI
+            )
+        } catch (_: Exception) {}
+    }
+
+    private fun startPlaybackProgressLoop(mp: MediaPlayer) {
         progressRunnable?.let { mainHandler.removeCallbacks(it) }
         val r = object : Runnable {
             override fun run() {
-                if (state != State.PLAYING || mediaPlayer !== mp) return
+                if (mediaPlayer !== mp) return
                 try {
                     if (mp.isPlaying) {
                         val pos = mp.currentPosition.coerceAtLeast(0)
                         val dur = mp.duration.coerceAtLeast(1)
-                        val timeLabel = "${formatMs(pos)} / ${formatMs(dur)}"
-                        VoiceNoteOverlayManager.updateProgress(
-                            context,
-                            context.getString(R.string.voicenote_playing, timeLabel),
-                            progress = pos.toFloat() / dur.toFloat(),
-                            indeterminate = false
-                        )
+                        _uiState.update {
+                            it.copy(
+                                isPlaying = true,
+                                currentPosMs = pos,
+                                durationMs = dur
+                            )
+                        }
                         mainHandler.postDelayed(this, 200L)
                     }
                 } catch (_: Exception) {}
@@ -295,12 +441,10 @@ object VoiceNotePlayer {
 
     fun stop(context: Context) {
         cancelled = true
-        state = State.IDLE
         cancelTimeout()
         mainHandler.post {
-            stopMediaOnly(context)
+            stopMediaOnly(context.applicationContext)
             releaseWakeLock()
-            VoiceNoteOverlayManager.dismiss()
         }
     }
 
@@ -323,14 +467,18 @@ object VoiceNotePlayer {
         audioFocusRequest = null
     }
 
-    private fun scheduleTimeout(context: Context) {
+    private fun scheduleTimeout(context: Context, expectedScreen: Screen) {
         cancelTimeout()
         val r = Runnable {
-            if (state == State.CONNECTING) {
+            if (_uiState.value.screen == expectedScreen) {
                 cancelled = true
-                state = State.IDLE
                 releaseWakeLock()
-                VoiceNoteOverlayManager.showError(context, context.getString(R.string.voicenote_err_timeout))
+                _uiState.update {
+                    it.copy(
+                        screen = Screen.ERROR,
+                        errorMessage = context.getString(R.string.voicenote_err_timeout)
+                    )
+                }
             }
         }
         timeoutRunnable = r
@@ -362,8 +510,8 @@ object VoiceNotePlayer {
         } catch (_: Exception) {}
     }
 
-    private fun formatMs(ms: Int): String {
-        val totalSec = ms / 1000
+    fun formatMs(ms: Int): String {
+        val totalSec = (ms / 1000).coerceAtLeast(0)
         val min = totalSec / 60
         val sec = totalSec % 60
         return "%d:%02d".format(min, sec)

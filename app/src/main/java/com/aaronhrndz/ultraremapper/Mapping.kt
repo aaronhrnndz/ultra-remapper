@@ -200,7 +200,14 @@ object Mapping {
             "phone_find", "phone_torch", "phone_camera", "phone_ringer", "phone_lock", "phone_dnd", "phone_ha_event" -> {
                 CompanionSyncService.sendPhoneAction(context, action)
             }
-            "phone_whatsapp_audio" -> VoiceNotePlayer.trigger(context)
+            "phone_whatsapp_audio" -> {
+                val intent = Intent(context.applicationContext, VoiceNoteActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .apply { if (backToHome) addFlags(Intent.FLAG_ACTIVITY_TASK_ON_HOME) }
+                try {
+                    context.applicationContext.startActivity(intent)
+                } catch (_: Exception) {}
+            }
             else -> if (action.startsWith("app:")) {
                 context.packageManager.getLaunchIntentForPackage(action.removePrefix("app:"))
                     ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
