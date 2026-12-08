@@ -5,6 +5,7 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +30,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -39,6 +44,12 @@ import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material3.CircularProgressIndicator
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
+import com.aaronhrndz.ultraremapper.ui.MatArrowBackIcon
+import com.aaronhrndz.ultraremapper.ui.MatMicIcon
+import com.aaronhrndz.ultraremapper.ui.MatPauseIcon
+import com.aaronhrndz.ultraremapper.ui.MatPlayIcon
+import com.aaronhrndz.ultraremapper.ui.MatRefreshIcon
+import com.aaronhrndz.ultraremapper.ui.MatVolumeIcon
 
 class VoiceNoteActivity : ComponentActivity() {
 
@@ -47,6 +58,8 @@ class VoiceNoteActivity : ComponentActivity() {
         val cur = VoiceNotePlayer.uiState.value
         if (cur.screen != VoiceNotePlayer.Screen.PLAYER && cur.screen != VoiceNotePlayer.Screen.DOWNLOADING) {
             VoiceNotePlayer.openList(this)
+        } else {
+            VoiceNotePlayer.refreshVolume(this)
         }
         setContent {
             MaterialTheme {
@@ -61,6 +74,11 @@ class VoiceNoteActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        VoiceNotePlayer.refreshVolume(this)
     }
 
     override fun onGenericMotionEvent(event: MotionEvent?): Boolean {
@@ -147,21 +165,25 @@ private fun VoiceNoteScreen(
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(CardDark)
                                 .clickable { onSelectItem(item) }
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = item.time,
-                                    color = Color.White,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    MatMicIcon(tint = WaGreen, size = 16.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = item.time,
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 Text(
                                     text = "${item.sizeKb} KB",
                                     color = Color(0xFF9AA3AE),
@@ -192,16 +214,13 @@ private fun VoiceNoteScreen(
                     Spacer(Modifier.height(14.dp))
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(CircleShape)
                             .background(CardDark)
                             .clickable { onBackToList() }
-                            .padding(horizontal = 16.dp, vertical = 7.dp)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "←",
-                            color = Color.White,
-                            fontSize = 13.sp
-                        )
+                        MatArrowBackIcon(tint = Color.White, size = 18.dp)
                     }
                 }
             }
@@ -215,88 +234,92 @@ private fun VoiceNoteScreen(
                     else -> "1x"
                 }
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 22.dp, vertical = 18.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.fillMaxWidth()
+                Box(modifier = Modifier.fillMaxSize()) {
+                    VolumeArcIndicator(volumeFraction = state.volumeFraction)
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 26.dp, vertical = 18.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(CardDark)
-                                .clickable { onBackToList() }
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(text = "←", color = Color.White, fontSize = 13.sp)
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(CardDark)
+                                    .clickable { onBackToList() }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                MatArrowBackIcon(tint = Color.White, size = 16.dp)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = state.selectedItem?.time ?: "",
+                                color = Color(0xFFB8C0CC),
+                                fontSize = 12.sp,
+                                maxLines = 1
+                            )
                         }
-                        Spacer(Modifier.width(8.dp))
+
+                        Spacer(Modifier.height(12.dp))
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .clip(CircleShape)
+                                    .background(WaGreen)
+                                    .clickable { onTogglePlayPause() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (state.isPlaying) {
+                                    MatPauseIcon(tint = Color.Black, size = 24.dp)
+                                } else {
+                                    MatPlayIcon(tint = Color.Black, size = 24.dp)
+                                }
+                            }
+
+                            Spacer(Modifier.width(12.dp))
+
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(CardDark)
+                                    .clickable { onCycleSpeed() }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = speedLabel,
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+
+                        ProgressBar(progress = progress)
+
+                        Spacer(Modifier.height(6.dp))
+
                         Text(
-                            text = state.selectedItem?.time ?: "",
+                            text = "${VoiceNotePlayer.formatMs(state.currentPosMs)} / ${VoiceNotePlayer.formatMs(state.durationMs)}",
                             color = Color(0xFFB8C0CC),
-                            fontSize = 12.sp,
-                            maxLines = 1
+                            fontSize = 11.5.sp
                         )
                     }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(52.dp)
-                                .clip(CircleShape)
-                                .background(WaGreen)
-                                .clickable { onTogglePlayPause() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = if (state.isPlaying) "⏸" else "▶",
-                                color = Color.Black,
-                                fontSize = 19.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        Spacer(Modifier.width(12.dp))
-
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(CardDark)
-                                .clickable { onCycleSpeed() }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = speedLabel,
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(14.dp))
-
-                    ProgressBar(progress = progress)
-
-                    Spacer(Modifier.height(6.dp))
-
-                    Text(
-                        text = "${VoiceNotePlayer.formatMs(state.currentPosMs)} / ${VoiceNotePlayer.formatMs(state.durationMs)}",
-                        color = Color(0xFFB8C0CC),
-                        fontSize = 11.5.sp
-                    )
                 }
             }
 
@@ -315,19 +338,58 @@ private fun VoiceNoteScreen(
                     Spacer(Modifier.height(12.dp))
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(CircleShape)
                             .background(CardDark)
                             .clickable { onRetry() }
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .padding(12.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "↻",
-                            color = Color.White,
-                            fontSize = 15.sp
-                        )
+                        MatRefreshIcon(tint = Color.White, size = 20.dp)
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun VolumeArcIndicator(volumeFraction: Float) {
+    val clamped = volumeFraction.coerceIn(0f, 1f)
+    Box(modifier = Modifier.fillMaxSize()) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokePx = 4.dp.toPx()
+            val inset = strokePx / 2f + 4.dp.toPx()
+            val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+            val topLeft = Offset(inset, inset)
+            // Right-edge bezel volume arc: bottom (+35 deg) to top (-35 deg)
+            drawArc(
+                color = Color(0x38FFFFFF),
+                startAngle = -35f,
+                sweepAngle = 70f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            )
+            if (clamped > 0f) {
+                val activeSweep = 70f * clamped
+                drawArc(
+                    color = WaGreen,
+                    startAngle = 35f - activeSweep,
+                    sweepAngle = activeSweep,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 10.dp)
+        ) {
+            MatVolumeIcon(tint = Color(0xCCB8C0CC), size = 14.dp)
         }
     }
 }

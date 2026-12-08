@@ -1,13 +1,17 @@
 package com.aaronhrndz.ultraremapper
 
 import android.content.Context
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
 import android.media.AudioManager
-import android.media.MediaPlayer
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.ChannelClient
 import com.google.android.gms.wearable.Wearable
@@ -23,7 +27,7 @@ import java.util.concurrent.Executors
 /**
  * Coordinates requesting recent WhatsApp Voice Notes from the phone companion,
  * receiving the selected file via Wear OS ChannelClient, and playing it on the watch
- * with pause/resume, playback speed (1x / 1.5x / 2x), and bezel volume control.
+ * via Media3 ExoPlayer (with real 1x / 1.5x / 2x speed on .opus) and bezel volume control.
  */
 object VoiceNotePlayer {
     data class VoiceNoteItem(
@@ -44,6 +48,7 @@ object VoiceNotePlayer {
         val currentPosMs: Int = 0,
         val durationMs: Int = 0,
         val speed: Float = 1.0f,
+        val volumeFraction: Float = 0.5f,
         val errorMessage: String? = null
     )
 
@@ -60,17 +65,17 @@ object VoiceNotePlayer {
     @Volatile
     private var cancelled: Boolean = false
 
-    private var mediaPlayer: MediaPlayer? = null
-    private var audioFocusRequest: AudioFocusRequest? = null
+    private var exoPlayer: ExoPlayer? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var timeoutRunnable: Runnable? = null
     private var progressRunnable: Runnable? = null
 
     fun openList(context: Context) {
         val appCtx = context.applicationContext
-        stopMediaOnly(appCtx)
+        stopMediaOnly()
         cancelTimeout()
         cancelled = false
+        refreshVolume(appCtx)
         _uiState.update {
             it.copy(
                 screen = Screen.LOADING_LIST,
@@ -141,7 +146,7 @@ object VoiceNotePlayer {
 
     fun requestPlay(context: Context, item: VoiceNoteItem) {
         val appCtx = context.applicationContext
-        stopMediaOnly(appCtx)
+        stopMediaOnly()
         cancelled = false
         expectedSize = -1L
         expectedExt = item.id.substringAfterLast('.', "opus").ifBlank { "opus" }
@@ -264,45 +269,54 @@ object VoiceNotePlayer {
 
     private fun playFile(context: Context, file: File) {
         if (cancelled) return
-        stopMediaOnly(context)
+        stopMediaOnly()
+        refreshVolume(context)
 
         try {
-            val audio = context.getSystemService(AudioManager::class.java)
             val attrs = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
                 .build()
 
-            if (audio != null) {
-                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-                    .setAudioAttributes(attrs)
-                    .setOnAudioFocusChangeListener { change ->
-                        if (change == AudioManager.AUDIOFOCUS_LOSS ||
-                            change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
-                        ) {
-                            pauseInternal()
+            val player = ExoPlayer.Builder(context)
+                .setAudioAttributes(attrs, true)
+                .build()
+
+            player.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+            player.setPlaybackSpeed(_uiState.value.speed)
+            player.addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (exoPlayer !== player) return
+                    when (playbackState) {
+                        Player.STATE_READY -> {
+                            val dur = player.duration.coerceAtLeast(1L).toInt()
+                            _uiState.update { it.copy(durationMs = dur) }
+                        }
+                        Player.STATE_ENDED -> {
+                            progressRunnable?.let { mainHandler.removeCallbacks(it) }
+                            _uiState.update {
+                                it.copy(
+                                    isPlaying = false,
+                                    currentPosMs = it.durationMs
+                                )
+                            }
                         }
                     }
-                    .build()
-                audioFocusRequest = req
-                audio.requestAudioFocus(req)
-            }
+                }
 
-            val currentSpeed = _uiState.value.speed
-            val mp = MediaPlayer().apply {
-                setAudioAttributes(attrs)
-                setDataSource(file.absolutePath)
-                setOnCompletionListener {
-                    progressRunnable?.let { mainHandler.removeCallbacks(it) }
-                    _uiState.update {
-                        it.copy(
-                            isPlaying = false,
-                            currentPosMs = it.durationMs
-                        )
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    if (exoPlayer !== player) return
+                    _uiState.update { it.copy(isPlaying = isPlaying) }
+                    if (isPlaying) {
+                        startPlaybackProgressLoop(player)
+                    } else {
+                        progressRunnable?.let { mainHandler.removeCallbacks(it) }
                     }
                 }
-                setOnErrorListener { _, _, _ ->
-                    stopMediaOnly(context)
+
+                override fun onPlayerError(error: PlaybackException) {
+                    if (exoPlayer !== player) return
+                    stopMediaOnly()
                     releaseWakeLock()
                     _uiState.update {
                         it.copy(
@@ -311,26 +325,23 @@ object VoiceNotePlayer {
                             errorMessage = context.getString(R.string.voicenote_err_playback)
                         )
                     }
-                    true
                 }
-                prepare()
-                try {
-                    playbackParams = playbackParams.setSpeed(currentSpeed)
-                } catch (_: Exception) {}
-                start()
-            }
-            mediaPlayer = mp
+            })
+
+            player.prepare()
+            player.play()
+            exoPlayer = player
+
             _uiState.update {
                 it.copy(
                     screen = Screen.PLAYER,
                     isPlaying = true,
                     currentPosMs = 0,
-                    durationMs = mp.duration.coerceAtLeast(1)
+                    durationMs = 1
                 )
             }
-            startPlaybackProgressLoop(mp)
         } catch (_: Exception) {
-            stopMediaOnly(context)
+            stopMediaOnly()
             releaseWakeLock()
             _uiState.update {
                 it.copy(
@@ -343,27 +354,17 @@ object VoiceNotePlayer {
     }
 
     fun togglePlayPause() {
-        val mp = mediaPlayer ?: return
+        val player = exoPlayer ?: return
         try {
-            if (mp.isPlaying) {
-                pauseInternal()
+            if (player.playbackState == Player.STATE_ENDED) {
+                player.seekTo(0L)
+                player.play()
+            } else if (player.isPlaying) {
+                player.pause()
             } else {
-                try {
-                    mp.playbackParams = mp.playbackParams.setSpeed(_uiState.value.speed)
-                } catch (_: Exception) {}
-                mp.start()
-                _uiState.update { it.copy(isPlaying = true) }
-                startPlaybackProgressLoop(mp)
+                player.play()
             }
         } catch (_: Exception) {}
-    }
-
-    private fun pauseInternal() {
-        try {
-            mediaPlayer?.let { if (it.isPlaying) it.pause() }
-        } catch (_: Exception) {}
-        progressRunnable?.let { mainHandler.removeCallbacks(it) }
-        _uiState.update { it.copy(isPlaying = false) }
     }
 
     fun cycleSpeed() {
@@ -373,13 +374,8 @@ object VoiceNotePlayer {
             else -> 1.0f
         }
         _uiState.update { it.copy(speed = next) }
-        val mp = mediaPlayer ?: return
         try {
-            val wasPlaying = mp.isPlaying
-            mp.playbackParams = mp.playbackParams.setSpeed(next)
-            if (!wasPlaying && mp.isPlaying) {
-                mp.pause()
-            }
+            exoPlayer?.setPlaybackSpeed(next)
         } catch (_: Exception) {}
     }
 
@@ -387,7 +383,7 @@ object VoiceNotePlayer {
         val appCtx = context.applicationContext
         cancelled = true
         cancelTimeout()
-        stopMediaOnly(appCtx)
+        stopMediaOnly()
         if (_uiState.value.items.isNotEmpty()) {
             _uiState.update {
                 it.copy(
@@ -403,26 +399,36 @@ object VoiceNotePlayer {
         }
     }
 
+    fun refreshVolume(context: Context) {
+        try {
+            val audio = context.getSystemService(AudioManager::class.java) ?: return
+            val cur = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            _uiState.update { it.copy(volumeFraction = (cur.toFloat() / max.toFloat()).coerceIn(0f, 1f)) }
+        } catch (_: Exception) {}
+    }
+
     fun adjustVolume(context: Context, direction: Int) {
         try {
             val audio = context.getSystemService(AudioManager::class.java) ?: return
             audio.adjustStreamVolume(
                 AudioManager.STREAM_MUSIC,
                 if (direction > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
-                AudioManager.FLAG_SHOW_UI
+                0
             )
+            refreshVolume(context)
         } catch (_: Exception) {}
     }
 
-    private fun startPlaybackProgressLoop(mp: MediaPlayer) {
+    private fun startPlaybackProgressLoop(player: ExoPlayer) {
         progressRunnable?.let { mainHandler.removeCallbacks(it) }
         val r = object : Runnable {
             override fun run() {
-                if (mediaPlayer !== mp) return
+                if (exoPlayer !== player) return
                 try {
-                    if (mp.isPlaying) {
-                        val pos = mp.currentPosition.coerceAtLeast(0)
-                        val dur = mp.duration.coerceAtLeast(1)
+                    if (player.isPlaying) {
+                        val pos = player.currentPosition.coerceAtLeast(0L).toInt()
+                        val dur = player.duration.coerceAtLeast(1L).toInt()
                         _uiState.update {
                             it.copy(
                                 isPlaying = true,
@@ -443,28 +449,18 @@ object VoiceNotePlayer {
         cancelled = true
         cancelTimeout()
         mainHandler.post {
-            stopMediaOnly(context.applicationContext)
+            stopMediaOnly()
             releaseWakeLock()
         }
     }
 
-    private fun stopMediaOnly(context: Context) {
+    private fun stopMediaOnly() {
         progressRunnable?.let { mainHandler.removeCallbacks(it) }
         progressRunnable = null
         try {
-            mediaPlayer?.let {
-                if (it.isPlaying) it.stop()
-                it.release()
-            }
+            exoPlayer?.release()
         } catch (_: Exception) {}
-        mediaPlayer = null
-
-        audioFocusRequest?.let { req ->
-            try {
-                context.getSystemService(AudioManager::class.java)?.abandonAudioFocusRequest(req)
-            } catch (_: Exception) {}
-        }
-        audioFocusRequest = null
+        exoPlayer = null
     }
 
     private fun scheduleTimeout(context: Context, expectedScreen: Screen) {
