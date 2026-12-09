@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +24,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -42,7 +45,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material3.CircularProgressIndicator
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
@@ -51,8 +53,14 @@ import com.aaronhrndz.ultraremapper.ui.MatPauseIcon
 import com.aaronhrndz.ultraremapper.ui.MatPlayIcon
 import com.aaronhrndz.ultraremapper.ui.MatRefreshIcon
 import com.aaronhrndz.ultraremapper.ui.MatVolumeIcon
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class VoiceNoteActivity : ComponentActivity() {
+
+    private var listStateRef: LazyListState? = null
+    private val uiScope = CoroutineScope(Dispatchers.Main.immediate)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,8 +68,11 @@ class VoiceNoteActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 val state by VoiceNotePlayer.uiState.collectAsState()
+                val listState = rememberLazyListState()
+                listStateRef = listState
                 VoiceNoteScreen(
                     state = state,
+                    listState = listState,
                     onSelectItem = { VoiceNotePlayer.requestPlay(this, it) },
                     onTogglePlayPause = { VoiceNotePlayer.togglePlayPause() },
                     onCycleSpeed = { VoiceNotePlayer.cycleSpeed() },
@@ -94,14 +105,25 @@ class VoiceNoteActivity : ComponentActivity() {
     override fun onGenericMotionEvent(event: MotionEvent?): Boolean {
         if (event != null &&
             event.action == MotionEvent.ACTION_SCROLL &&
-            event.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER) &&
-            VoiceNotePlayer.uiState.value.screen == VoiceNotePlayer.Screen.PLAYER
+            event.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER)
         ) {
             val delta = -event.getAxisValue(MotionEvent.AXIS_SCROLL)
             if (delta != 0f) {
-                VoiceNotePlayer.adjustVolume(this, if (delta > 0f) +1 else -1)
+                when (VoiceNotePlayer.uiState.value.screen) {
+                    VoiceNotePlayer.Screen.PLAYER -> {
+                        VoiceNotePlayer.adjustVolume(this, if (delta > 0f) +1 else -1)
+                        return true
+                    }
+                    VoiceNotePlayer.Screen.LIST -> {
+                        val ls = listStateRef
+                        if (ls != null) {
+                            uiScope.launch { ls.scrollBy(delta * 96f) }
+                            return true
+                        }
+                    }
+                    else -> {}
+                }
             }
-            return true
         }
         return super.onGenericMotionEvent(event)
     }
@@ -120,6 +142,7 @@ private val CardDark = Color(0xFF1C2026)
 @Composable
 private fun VoiceNoteScreen(
     state: VoiceNotePlayer.UiState,
+    listState: LazyListState,
     onSelectItem: (VoiceNotePlayer.VoiceNoteItem) -> Unit,
     onTogglePlayPause: () -> Unit,
     onCycleSpeed: () -> Unit,
@@ -148,8 +171,8 @@ private fun VoiceNoteScreen(
                     Spacer(Modifier.height(10.dp))
                     Text(
                         text = stringResource(R.string.voicenote_connecting),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = Color.White,
-                        fontSize = 13.sp,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -157,6 +180,7 @@ private fun VoiceNoteScreen(
 
             VoiceNotePlayer.Screen.LIST -> {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 26.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -164,9 +188,8 @@ private fun VoiceNoteScreen(
                     item {
                         Text(
                             text = stringResource(R.string.voicenote_picker_title),
+                            style = MaterialTheme.typography.titleMedium,
                             color = WaGreen,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -192,17 +215,16 @@ private fun VoiceNoteScreen(
                                     Spacer(Modifier.width(8.dp))
                                     Text(
                                         text = item.time,
+                                        style = MaterialTheme.typography.bodyMedium,
                                         color = Color.White,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 Text(
                                     text = "${item.sizeKb} KB",
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF9AA3AE),
-                                    fontSize = 11.5.sp,
                                     maxLines = 1
                                 )
                             }
@@ -221,11 +243,11 @@ private fun VoiceNoteScreen(
                 ) {
                     Text(
                         text = stringResource(R.string.voicenote_downloading, state.downloadPercent),
-                        color = Color.White,
-                        fontSize = 13.sp
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White
                     )
                     Spacer(Modifier.height(10.dp))
-                    ProgressBar(progress = state.downloadProgress)
+                    ProgressBar(progress = state.downloadProgress, widthFraction = 0.86f)
                 }
             }
 
@@ -241,72 +263,62 @@ private fun VoiceNoteScreen(
                 Box(modifier = Modifier.fillMaxSize()) {
                     VolumeArcIndicator(volumeFraction = state.volumeFraction)
 
+                    Text(
+                        text = state.selectedItem?.time ?: "",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 20.dp)
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(66.dp)
+                            .clip(CircleShape)
+                            .background(WaGreen)
+                            .clickable { onTogglePlayPause() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (state.isPlaying) {
+                            MatPauseIcon(tint = Color.Black, size = 30.dp)
+                        } else {
+                            MatPlayIcon(tint = Color.Black, size = 30.dp)
+                        }
+                    }
+
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(start = 36.dp, end = 22.dp, top = 16.dp, bottom = 16.dp)
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp)
                     ) {
-                        Text(
-                            text = state.selectedItem?.time ?: "",
-                            color = Color.White,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-
-                        Spacer(Modifier.height(12.dp))
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(58.dp)
-                                    .clip(CircleShape)
-                                    .background(WaGreen)
-                                    .clickable { onTogglePlayPause() },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (state.isPlaying) {
-                                    MatPauseIcon(tint = Color.Black, size = 26.dp)
-                                } else {
-                                    MatPlayIcon(tint = Color.Black, size = 26.dp)
-                                }
-                            }
-
-                            Spacer(Modifier.width(12.dp))
-
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(CardDark)
-                                    .clickable { onCycleSpeed() }
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = speedLabel,
-                                    color = Color.White,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(14.dp))
-
-                        ProgressBar(progress = progress)
-
-                        Spacer(Modifier.height(6.dp))
-
+                        ProgressBar(progress = progress, widthFraction = 0.56f)
+                        Spacer(Modifier.height(4.dp))
                         Text(
                             text = "${VoiceNotePlayer.formatMs(state.currentPosMs)} / ${VoiceNotePlayer.formatMs(state.durationMs)}",
-                            color = Color(0xFFB8C0CC),
-                            fontSize = 11.5.sp
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFB8C0CC)
                         )
+                        Spacer(Modifier.height(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(CardDark)
+                                .clickable { onCycleSpeed() }
+                                .padding(horizontal = 14.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = speedLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
                     }
                 }
             }
@@ -319,8 +331,8 @@ private fun VoiceNoteScreen(
                 ) {
                     Text(
                         text = state.errorMessage ?: stringResource(R.string.voicenote_err_playback),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = Color(0xFFFF6B6B),
-                        fontSize = 13.sp,
                         textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(12.dp))
@@ -375,7 +387,7 @@ private fun VolumeArcIndicator(volumeFraction: Float) {
         Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(start = 18.dp, top = 56.dp)
+                .padding(start = 18.dp)
         ) {
             MatVolumeIcon(tint = Color(0xCCB8C0CC), size = 14.dp)
         }
@@ -383,10 +395,10 @@ private fun VolumeArcIndicator(volumeFraction: Float) {
 }
 
 @Composable
-private fun ProgressBar(progress: Float) {
+private fun ProgressBar(progress: Float, widthFraction: Float = 0.88f) {
     Box(
         modifier = Modifier
-            .fillMaxWidth(0.88f)
+            .fillMaxWidth(widthFraction)
             .height(6.dp)
             .clip(RoundedCornerShape(3.dp))
             .background(Color(0x3DFFFFFF))
