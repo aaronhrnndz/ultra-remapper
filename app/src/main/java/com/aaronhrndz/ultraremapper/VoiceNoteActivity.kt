@@ -1,5 +1,6 @@
 package com.aaronhrndz.ultraremapper
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -55,12 +56,7 @@ class VoiceNoteActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val cur = VoiceNotePlayer.uiState.value
-        if (cur.screen != VoiceNotePlayer.Screen.PLAYER && cur.screen != VoiceNotePlayer.Screen.DOWNLOADING) {
-            VoiceNotePlayer.openList(this)
-        } else {
-            VoiceNotePlayer.refreshVolume(this)
-        }
+        VoiceNotePlayer.openList(this)
         setContent {
             MaterialTheme {
                 val state by VoiceNotePlayer.uiState.collectAsState()
@@ -76,9 +72,23 @@ class VoiceNoteActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        VoiceNotePlayer.openList(this)
+    }
+
     override fun onResume() {
         super.onResume()
         VoiceNotePlayer.refreshVolume(this)
+    }
+
+    override fun onStop() {
+        VoiceNotePlayer.stop(this)
+        if (!isFinishing) {
+            finish()
+        }
+        super.onStop()
     }
 
     override fun onGenericMotionEvent(event: MotionEvent?): Boolean {
@@ -236,12 +246,12 @@ private fun VoiceNoteScreen(
                         verticalArrangement = Arrangement.Center,
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 26.dp, vertical = 18.dp)
+                            .padding(start = 36.dp, end = 22.dp, top = 16.dp, bottom = 16.dp)
                     ) {
                         Text(
                             text = state.selectedItem?.time ?: "",
                             color = Color.White,
-                            fontSize = 16.sp,
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1
                         )
@@ -254,16 +264,16 @@ private fun VoiceNoteScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(52.dp)
+                                    .size(58.dp)
                                     .clip(CircleShape)
                                     .background(WaGreen)
                                     .clickable { onTogglePlayPause() },
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (state.isPlaying) {
-                                    MatPauseIcon(tint = Color.Black, size = 24.dp)
+                                    MatPauseIcon(tint = Color.Black, size = 26.dp)
                                 } else {
-                                    MatPlayIcon(tint = Color.Black, size = 24.dp)
+                                    MatPlayIcon(tint = Color.Black, size = 26.dp)
                                 }
                             }
 
@@ -335,25 +345,25 @@ private fun VolumeArcIndicator(volumeFraction: Float) {
     val clamped = volumeFraction.coerceIn(0f, 1f)
     Box(modifier = Modifier.fillMaxSize()) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokePx = 4.dp.toPx()
-            val inset = strokePx / 2f + 4.dp.toPx()
+            val strokePx = 7.dp.toPx()
+            val inset = strokePx / 2f + 5.dp.toPx()
             val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
             val topLeft = Offset(inset, inset)
-            // Left-edge bezel volume arc: bottom (145 deg) to top (215 deg)
+            // Samsung One UI Watch-style thick short left volume arc (158..202 deg)
             drawArc(
                 color = Color(0x38FFFFFF),
-                startAngle = 145f,
-                sweepAngle = 70f,
+                startAngle = 158f,
+                sweepAngle = 44f,
                 useCenter = false,
                 topLeft = topLeft,
                 size = arcSize,
                 style = Stroke(width = strokePx, cap = StrokeCap.Round)
             )
             if (clamped > 0f) {
-                val activeSweep = 70f * clamped
+                val activeSweep = 44f * clamped
                 drawArc(
                     color = WaGreen,
-                    startAngle = 145f,
+                    startAngle = 158f,
                     sweepAngle = activeSweep,
                     useCenter = false,
                     topLeft = topLeft,
@@ -365,7 +375,7 @@ private fun VolumeArcIndicator(volumeFraction: Float) {
         Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(start = 10.dp)
+                .padding(start = 18.dp, top = 56.dp)
         ) {
             MatVolumeIcon(tint = Color(0xCCB8C0CC), size = 14.dp)
         }
@@ -376,7 +386,7 @@ private fun VolumeArcIndicator(volumeFraction: Float) {
 private fun ProgressBar(progress: Float) {
     Box(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxWidth(0.88f)
             .height(6.dp)
             .clip(RoundedCornerShape(3.dp))
             .background(Color(0x3DFFFFFF))

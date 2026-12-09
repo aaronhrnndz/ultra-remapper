@@ -88,7 +88,7 @@ object VoiceNotePlayer {
                 errorMessage = null
             )
         }
-        acquireWakeLock(appCtx, 60_000L)
+        acquireWakeLock(appCtx, 15_000L)
         scheduleTimeout(appCtx, Screen.LOADING_LIST)
         CompanionSyncService.sendPhoneAction(appCtx, "phone_whatsapp_audio")
     }
@@ -97,6 +97,7 @@ object VoiceNotePlayer {
         val appCtx = context.applicationContext
         if (cancelled) return
         cancelTimeout()
+        releaseWakeLock()
         try {
             val obj = JSONObject(jsonStr)
             val arr = obj.optJSONArray("items")
@@ -162,7 +163,7 @@ object VoiceNotePlayer {
                 errorMessage = null
             )
         }
-        acquireWakeLock(appCtx, 60_000L)
+        acquireWakeLock(appCtx, 20_000L)
         scheduleTimeout(appCtx, Screen.DOWNLOADING)
         CompanionSyncService.sendPhoneAction(appCtx, "phone_whatsapp_audio_play:${item.id}")
     }
@@ -294,6 +295,7 @@ object VoiceNotePlayer {
                         }
                         Player.STATE_ENDED -> {
                             progressRunnable?.let { mainHandler.removeCallbacks(it) }
+                            releaseWakeLock()
                             _uiState.update {
                                 it.copy(
                                     isPlaying = false,
@@ -308,8 +310,11 @@ object VoiceNotePlayer {
                     if (exoPlayer !== player) return
                     _uiState.update { it.copy(isPlaying = isPlaying) }
                     if (isPlaying) {
+                        val rem = (player.duration - player.currentPosition + 5000L).coerceIn(10_000L, 120_000L)
+                        acquireWakeLock(context.applicationContext, rem)
                         startPlaybackProgressLoop(player)
                     } else {
+                        releaseWakeLock()
                         progressRunnable?.let { mainHandler.removeCallbacks(it) }
                     }
                 }
@@ -384,6 +389,7 @@ object VoiceNotePlayer {
         cancelled = true
         cancelTimeout()
         stopMediaOnly()
+        releaseWakeLock()
         if (_uiState.value.items.isNotEmpty()) {
             _uiState.update {
                 it.copy(
@@ -448,6 +454,7 @@ object VoiceNotePlayer {
     fun stop(context: Context) {
         cancelled = true
         cancelTimeout()
+        _uiState.value = UiState(volumeFraction = _uiState.value.volumeFraction)
         mainHandler.post {
             stopMediaOnly()
             releaseWakeLock()
