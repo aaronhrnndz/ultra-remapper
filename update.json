@@ -1,7 +1,7 @@
 {
-  "version": "3.0.19",
-  "htmlUrl": "https://codeberg.org/Aaronhrndz/ultra-remapper/releases/tag/v3.0.19",
-  "companionApkUrl": "https://codeberg.org/Aaronhrndz/ultra-remapper/releases/download/v3.0.19/UltraRemapper-Companion-Mobile-v3.0.19.apk",
-  "watchApkUrl": "https://codeberg.org/Aaronhrndz/ultra-remapper/releases/download/v3.0.19/UltraRemapper-Watch-v3.0.19.apk",
-  "notes": "Ultra Remapper v3.0.19: Dynamic N-Modes System, Global Mode-Switch Action (unlimited button combinations), Watch & Phone Companion Carousels, RGB Color Picker, Futuristic Perimeter Ring Overlay & Solid Pill, and N-Pulse Mode Haptics."
+  "version": "3.1.6",
+  "htmlUrl": "https://codeberg.org/Aaronhrndz/ultra-remapper/releases/tag/v3.1.6",
+  "companionApkUrl": "https://codeberg.org/Aaronhrndz/ultra-remapper/releases/download/v3.1.6/UltraRemapper-Companion-Mobile-v3.1.6.apk",
+  "watchApkUrl": "https://codeberg.org/Aaronhrndz/ultra-remapper/releases/download/v3.1.6/UltraRemapper-Watch-v3.1.6.apk",
+  "notes": "Ultra Remapper v3.1.6: New Last WhatsApp Audio action with native Wear OS voice note picker & player, ExoPlayer 1x/1.5x/2x speed control, bezel list scroll, One UI-style left volume arc, and battery-friendly lifecycle."
 }
