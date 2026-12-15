@@ -316,4 +316,6 @@ The definitive fix to make it work reliably is to freeze Samsung Pay from Ultra 
     <string name="anim_section_pill">Pill</string>
     <string name="intro_swipe_hint">Swipe left or right</string>
     <string name="intro_modes_count">%1$d modes configured</string>
+    <string name="complication_active_mode_label">Active Mode</string>
+    <string name="complication_active_mode_title">Mode</string>
 </resources>

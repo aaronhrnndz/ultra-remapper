@@ -175,6 +175,7 @@ object ModeStore {
             appCtx.sendBroadcast(Intent(CompanionSyncService.ACTION_STATE_UPDATED).setPackage(appCtx.packageName))
         } catch (_: Exception) {}
         CompanionSyncService.syncStateToDataLayer(appCtx)
+        ActiveModeComplicationService.requestUpdate(appCtx)
     }
 
     fun getOverlayConfig(context: Context): ModeOverlayConfig = getState(context).overlayConfig
