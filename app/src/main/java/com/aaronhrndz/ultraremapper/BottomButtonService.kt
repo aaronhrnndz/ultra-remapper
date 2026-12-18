@@ -158,6 +158,8 @@ class BottomButtonService : AccessibilityService() {
         lastUpTime = 0L
     }
 
+    private var adbWifiObserver: android.database.ContentObserver? = null
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
@@ -165,6 +167,26 @@ class BottomButtonService : AccessibilityService() {
         if (info != null) {
             info.flags = info.flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
             serviceInfo = info
+        }
+        if (adbWifiObserver == null) {
+            val observer = object : android.database.ContentObserver(handler) {
+                override fun onChange(selfChange: Boolean) {
+                    if (!UtilityActions.isAdbActivating) {
+                        UtilityActions.lastResolvedAdbPort = null
+                        capturedConnectPort = null
+                        WirelessAdbComplicationService.requestUpdate(applicationContext)
+                        WirelessAdbTileService.requestTileUpdate(applicationContext)
+                    }
+                }
+            }
+            try {
+                contentResolver.registerContentObserver(
+                    android.provider.Settings.Global.getUriFor("adb_wifi_enabled"),
+                    false,
+                    observer
+                )
+                adbWifiObserver = observer
+            } catch (_: Exception) {}
         }
         try {
             CompanionSyncService.syncStateToDataLayer(applicationContext)
@@ -183,6 +205,10 @@ class BottomButtonService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        adbWifiObserver?.let {
+            try { contentResolver.unregisterContentObserver(it) } catch (_: Exception) {}
+        }
+        adbWifiObserver = null
         if (instance === this) instance = null
         isFlashlightWindowActive = false
         pendingBoostFromAction = false
@@ -588,6 +614,13 @@ class BottomButtonService : AccessibilityService() {
                 collectNodeTexts(root, allTexts)
                 parseAdbTexts(allTexts)
                 if (capturedPin != prevPin || capturedPairingPort != prevPairPort || capturedConnectPort != prevConnPort || capturedHostIp != prevIp) {
+                    if (capturedConnectPort != prevConnPort && capturedConnectPort != null) {
+                        UtilityActions.lastResolvedAdbPort = capturedConnectPort
+                    }
+                    if (capturedConnectPort != prevConnPort || capturedHostIp != prevIp) {
+                        WirelessAdbComplicationService.requestUpdate(applicationContext)
+                        WirelessAdbTileService.requestTileUpdate(applicationContext)
+                    }
                     CompanionSyncService.syncStateToDataLayer(applicationContext)
                 }
             }

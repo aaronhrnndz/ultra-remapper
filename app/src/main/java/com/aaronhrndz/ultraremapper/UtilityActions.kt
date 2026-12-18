@@ -53,6 +53,13 @@ object UtilityActions {
     var lastResolvedAdbPort: Int? = null
 
     @Volatile
+    var isAdbActivating: Boolean = false
+
+    private val adbActivationGen = java.util.concurrent.atomic.AtomicInteger(0)
+    private var wifiNetworkCallback: ConnectivityManager.NetworkCallback? = null
+    private val wifiLockObj = Any()
+
+    @Volatile
     private var waterEjectRunning = false
 
     fun isAdbEasyModeEnabled(): Boolean = adbEasyModeActive
@@ -310,46 +317,161 @@ object UtilityActions {
     }
 
     @Suppress("DEPRECATION")
-    fun setWirelessAdbEnabled(context: Context, enabled: Boolean): Boolean {
-        if (!SystemRouteHelper.hasSecureSettingsPermission(context)) return false
+    private fun ensureWifiRequested(context: Context) {
         val appCtx = context.applicationContext
         val wm = appCtx.getSystemService(WifiManager::class.java)
         try {
-            if (enabled) {
+            if (wifiHighPerfLock?.isHeld != true) {
+                wifiHighPerfLock = wm?.createWifiLock(
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF,
+                    "UltraRemapper:AdbWifiLock"
+                )?.apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            }
+        } catch (_: Exception) {}
+        try {
+            Settings.Global.putInt(appCtx.contentResolver, "cw_disable_wifimediator", 1)
+        } catch (_: Exception) {}
+        try {
+            if (wm != null && !wm.isWifiEnabled) {
+                Settings.Global.putInt(appCtx.contentResolver, Settings.Global.WIFI_ON, 1)
+            }
+        } catch (_: Exception) {}
+        synchronized(wifiLockObj) {
+            if (wifiNetworkCallback == null) {
                 try {
-                    if (wifiHighPerfLock?.isHeld != true) {
-                        wifiHighPerfLock = wm?.createWifiLock(
-                            WifiManager.WIFI_MODE_FULL_HIGH_PERF,
-                            "UltraRemapper:AdbWifiLock"
-                        )?.apply {
-                            setReferenceCounted(false)
-                            acquire()
+                    val cm = appCtx.getSystemService(ConnectivityManager::class.java)
+                    if (cm != null) {
+                        val req = android.net.NetworkRequest.Builder()
+                            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                            .build()
+                        val cb = object : ConnectivityManager.NetworkCallback() {
+                            override fun onAvailable(network: android.net.Network) {
+                                WirelessAdbComplicationService.requestUpdate(appCtx)
+                                WirelessAdbTileService.requestTileUpdate(appCtx)
+                            }
                         }
+                        cm.requestNetwork(req, cb)
+                        wifiNetworkCallback = cb
                     }
                 } catch (_: Exception) {}
-                Settings.Global.putInt(appCtx.contentResolver, Settings.Global.ADB_ENABLED, 1)
-                Settings.Global.putInt(appCtx.contentResolver, "adb_wifi_enabled", 1)
-                Settings.Global.putInt(appCtx.contentResolver, "cw_disable_wifimediator", 1)
+            }
+        }
+    }
+
+    private fun releaseWifiRequest(context: Context) {
+        val appCtx = context.applicationContext
+        synchronized(wifiLockObj) {
+            wifiNetworkCallback?.let { cb ->
+                try {
+                    appCtx.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb)
+                } catch (_: Exception) {}
+                wifiNetworkCallback = null
+            }
+        }
+        if (!adbEasyModeActive) {
+            try {
+                wifiHighPerfLock?.let { if (it.isHeld) it.release() }
+                wifiHighPerfLock = null
+            } catch (_: Exception) {}
+            try {
+                Settings.Global.putInt(appCtx.contentResolver, "cw_disable_wifimediator", 0)
+            } catch (_: Exception) {}
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    fun setWirelessAdbEnabled(context: Context, enabled: Boolean): Boolean {
+        if (!SystemRouteHelper.hasSecureSettingsPermission(context)) return false
+        val appCtx = context.applicationContext
+        return try {
+            if (enabled) {
+                enableWirelessAdbWithRetry(appCtx)
             } else {
+                adbActivationGen.incrementAndGet()
+                isAdbActivating = false
                 Settings.Global.putInt(appCtx.contentResolver, "adb_wifi_enabled", 0)
                 lastResolvedAdbPort = null
                 BottomButtonService.capturedConnectPort = null
-                if (!adbEasyModeActive) {
-                    try {
-                        wifiHighPerfLock?.let { if (it.isHeld) it.release() }
-                        wifiHighPerfLock = null
-                    } catch (_: Exception) {}
-                    try {
-                        Settings.Global.putInt(appCtx.contentResolver, "cw_disable_wifimediator", 0)
-                    } catch (_: Exception) {}
+                releaseWifiRequest(appCtx)
+                WirelessAdbTileService.requestTileUpdate(appCtx)
+                WirelessAdbComplicationService.requestUpdate(appCtx)
+                CompanionSyncService.syncStateToDataLayer(appCtx)
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun enableWirelessAdbWithRetry(appCtx: Context) {
+        val gen = adbActivationGen.incrementAndGet()
+        isAdbActivating = true
+        lastResolvedAdbPort = null
+        BottomButtonService.capturedConnectPort = null
+        ensureWifiRequested(appCtx)
+        WirelessAdbTileService.requestTileUpdate(appCtx)
+        WirelessAdbComplicationService.requestUpdate(appCtx)
+
+        adbExecutor.execute {
+            try {
+                // 1. Wait up to 6s for Wi-Fi IPv4
+                var ip = getWatchWifiIpv4(appCtx)
+                val wifiDeadline = System.currentTimeMillis() + 6000L
+                while (ip == null && System.currentTimeMillis() < wifiDeadline) {
+                    if (adbActivationGen.get() != gen) return@execute
+                    Thread.sleep(400L)
+                    ip = getWatchWifiIpv4(appCtx)
+                }
+
+                if (adbActivationGen.get() != gen) return@execute
+
+                // 2. Enable ADB + Wireless ADB
+                Settings.Global.putInt(appCtx.contentResolver, Settings.Global.ADB_ENABLED, 1)
+                Settings.Global.putInt(appCtx.contentResolver, "adb_wifi_enabled", 1)
+                WirelessAdbTileService.requestTileUpdate(appCtx)
+                WirelessAdbComplicationService.requestUpdate(appCtx)
+
+                // 3. Resolve port, auto-cycling OFF/ON up to 2 times if Android adbd didn't bind a port
+                var resolvedPort: Int? = null
+                for (attempt in 0 until 3) {
+                    if (adbActivationGen.get() != gen || !isWirelessAdbEnabled(appCtx)) return@execute
+
+                    for (poll in 0 until 3) {
+                        if (adbActivationGen.get() != gen || !isWirelessAdbEnabled(appCtx)) return@execute
+                        Thread.sleep(if (poll == 0) 700L else 1000L)
+                        val p = resolveAdbConnectPortBlocking(appCtx, 1500L)
+                        if (p != null && isLocalPortListening(p, getWatchWifiIpv4(appCtx))) {
+                            resolvedPort = p
+                            break
+                        }
+                    }
+
+                    if (resolvedPort != null) break
+
+                    // Auto-recovery: toggle adb_wifi_enabled OFF -> ON if Wi-Fi IP is present
+                    if (attempt < 2 && getWatchWifiIpv4(appCtx) != null) {
+                        lastResolvedAdbPort = null
+                        BottomButtonService.capturedConnectPort = null
+                        Settings.Global.putInt(appCtx.contentResolver, "adb_wifi_enabled", 0)
+                        Thread.sleep(800L)
+                        if (adbActivationGen.get() != gen) return@execute
+                        Settings.Global.putInt(appCtx.contentResolver, "adb_wifi_enabled", 1)
+                        Thread.sleep(700L)
+                    }
+                }
+            } catch (_: InterruptedException) {
+            } catch (_: Exception) {
+            } finally {
+                if (adbActivationGen.get() == gen) {
+                    isAdbActivating = false
+                    WirelessAdbTileService.requestTileUpdate(appCtx)
+                    WirelessAdbComplicationService.requestUpdate(appCtx)
+                    CompanionSyncService.syncStateToDataLayer(appCtx)
                 }
             }
-            WirelessAdbTileService.requestTileUpdate(appCtx)
-            WirelessAdbComplicationService.requestUpdate(appCtx)
-            CompanionSyncService.syncStateToDataLayer(appCtx)
-            return true
-        } catch (_: Exception) {
-            return false
         }
     }
 
@@ -369,7 +491,7 @@ object UtilityActions {
         return lastResolvedAdbPort ?: BottomButtonService.capturedConnectPort
     }
 
-    private fun isLocalPortListening(port: Int, localIp: String?): Boolean {
+    fun isLocalPortListening(port: Int, localIp: String?): Boolean {
         val hosts = buildList {
             if (!localIp.isNullOrBlank()) add(localIp)
             add("127.0.0.1")

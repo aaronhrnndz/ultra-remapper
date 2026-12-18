@@ -62,12 +62,9 @@ class WirelessAdbTileService : TileService() {
                     ID_TOGGLE_ADB -> {
                         if (hasPerm) {
                             portRetryCount.set(0)
-                            UtilityActions.lastResolvedAdbPort = null
-                            BottomButtonService.capturedConnectPort = null
-                            val next = !UtilityActions.isWirelessAdbEnabled(appCtx)
+                            val next = if (UtilityActions.isAdbActivating) false else !UtilityActions.isWirelessAdbEnabled(appCtx)
                             UtilityActions.setWirelessAdbEnabled(appCtx, next)
                             HapticFeedbackHelper.playButtonHaptic(appCtx)
-                            WirelessAdbComplicationService.requestUpdate(appCtx)
                         } else {
                             HapticFeedbackHelper.playUiTap(appCtx)
                             UtilityActions.openWirelessDebuggingScreen(appCtx, backToHome = true)
