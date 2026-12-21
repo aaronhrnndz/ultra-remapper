@@ -2580,14 +2580,46 @@ fun CompanionAppRoot(
                             }
                         }
 
-                        // 2. SECTION: WATCH ACTIONS (grouped by categories)
+                        // 1b. SECTION: CUSTOM HOME ASSISTANT ACTIONS
+                        val haCustomActions = HomeAssistantManager.getActions(context).let { list ->
+                            if (query.isEmpty()) list
+                            else list.filter {
+                                it.label.contains(query, ignoreCase = true) ||
+                                    it.entityId.contains(query, ignoreCase = true) ||
+                                    it.domain.contains(query, ignoreCase = true)
+                            }
+                        }
+                        if (haCustomActions.isNotEmpty()) {
+                            item(key = "section_ha_custom_hdr") {
+                                Text(
+                                    text = stringResource(R.string.ha_actions_title),
+                                    color = UltraOrange,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.padding(top = 16.dp, bottom = 4.dp, start = 4.dp)
+                                )
+                            }
+                            items(haCustomActions, key = { "ha:${it.id}" }) { haAct ->
+                                val actKey = "ha:${haAct.id}"
+                                ActionRadioRow(
+                                    label = haAct.label,
+                                    subtitle = "${haAct.domain}.${haAct.service}" + if (haAct.entityId.isNotBlank()) " · ${haAct.entityId}" else "",
+                                    selected = currentAct == actKey
+                                ) {
+                                    updateWatchMapping(activeGesture, actKey)
+                                    pickingGesture = null
+                                }
+                            }
+                        }
+
+                        // 2. SECTION: WATCH ACTIONS (reorganized by purpose)
                         val watchSections = listOf(
-                            context.getString(R.string.cat_shealth) to WatchActionCatalog.shealthActions,
-                            context.getString(R.string.cat_samsung) to WatchActionCatalog.samsungActions,
-                            context.getString(R.string.cat_dev) to WatchActionCatalog.devActions,
+                            context.getString(R.string.cat_media) to WatchActionCatalog.mediaActions,
                             context.getString(R.string.cat_utility) to WatchActionCatalog.utilityActions,
                             context.getString(R.string.cat_ha) to WatchActionCatalog.homeAssistantActions,
-                            context.getString(R.string.cat_media) to WatchActionCatalog.mediaActions
+                            context.getString(R.string.cat_samsung) to WatchActionCatalog.samsungActions,
+                            context.getString(R.string.cat_shealth) to WatchActionCatalog.shealthActions,
+                            context.getString(R.string.cat_dev) to WatchActionCatalog.devActions
                         ).mapNotNull { (catTitle, actions) ->
                             val filtered = if (query.isEmpty()) {
                                 actions
