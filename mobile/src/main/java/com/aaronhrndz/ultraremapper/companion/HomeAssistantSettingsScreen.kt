@@ -1,0 +1,275 @@
+package com.aaronhrndz.ultraremapper.companion
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+@Composable
+fun HomeAssistantSettingsScreen(
+    onSyncToWatch: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var servers by remember { mutableStateOf(HomeAssistantManager.getServers(context)) }
+    var actions by remember { mutableStateOf(HomeAssistantManager.getActions(context)) }
+    var statusText by remember { mutableStateOf("") }
+
+    var editingServer by remember { mutableStateOf<HaServerConfig?>(null) }
+    var editingAction by remember { mutableStateOf<HaActionConfig?>(null) }
+
+    fun persistAndSync() {
+        val json = HomeAssistantManager.saveConfig(context, servers, actions)
+        onSyncToWatch(json)
+        statusText = "Saved & synced (${servers.size} servers, ${actions.size} actions)"
+    }
+
+    Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
+        Text(
+            text = stringResource(R.string.ha_section_title),
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+        )
+        if (statusText.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(text = statusText, fontSize = 12.sp, color = Color(0xFF81C784))
+        }
+        Spacer(Modifier.height(12.dp))
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.ha_servers_title), fontWeight = FontWeight.SemiBold, color = Color.LightGray)
+                    TextButton(onClick = {
+                        editingServer = HaServerConfig(
+                            id = UUID.randomUUID().toString().take(8),
+                            name = "Home Assistant",
+                            url = "http://192.168.1.2:8123",
+                        )
+                    }) {
+                        Text("+ " + stringResource(R.string.ha_add_server))
+                    }
+                }
+            }
+
+            items(servers, key = { "srv_${it.id}" }) { srv ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF1A1D24),
+                    border = BorderStroke(1.dp, Color(0xFF2D3340)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(srv.name, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(srv.url, fontSize = 12.sp, color = Color.Gray)
+                        if (srv.fallbackUrl.isNotBlank()) {
+                            Text("Fallback: ${srv.fallbackUrl}", fontSize = 11.sp, color = Color.Gray)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { editingServer = srv }) { Text("Edit") }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    statusText = "Testing ${srv.name}..."
+                                    val res = withContext(Dispatchers.IO) { HomeAssistantManager.testConnection(srv) }
+                                    statusText = "${srv.name}: ${res.second}"
+                                }
+                            }) { Text(stringResource(R.string.ha_test_connection)) }
+                            TextButton(onClick = {
+                                servers = servers.filterNot { it.id == srv.id }
+                                persistAndSync()
+                            }) { Text("Delete", color = Color(0xFFE57373)) }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.ha_actions_title), fontWeight = FontWeight.SemiBold, color = Color.LightGray)
+                    TextButton(onClick = {
+                        editingAction = HaActionConfig(
+                            id = UUID.randomUUID().toString().take(8),
+                            label = "New Action",
+                            serverId = servers.firstOrNull()?.id.orEmpty(),
+                            domain = "light",
+                            service = "toggle",
+                        )
+                    }) {
+                        Text("+ " + stringResource(R.string.ha_add_action))
+                    }
+                }
+            }
+
+            items(actions, key = { "act_${it.id}" }) { act ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF1A1D24),
+                    border = BorderStroke(1.dp, Color(0xFF2D3340)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(act.label, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("${act.domain}.${act.service} ${act.entityId}", fontSize = 12.sp, color = Color.Gray)
+                        if (act.requireConfirm) {
+                            Text("2.5s confirm", fontSize = 11.sp, color = Color(0xFFFFB74D))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { editingAction = act }) { Text("Edit") }
+                            TextButton(onClick = {
+                                val copy = act.copy(id = UUID.randomUUID().toString().take(8), label = "${act.label} (copy)")
+                                actions = actions + copy
+                                persistAndSync()
+                            }) { Text("Clone") }
+                            TextButton(onClick = {
+                                val srv = servers.firstOrNull { it.id == act.serverId }
+                                if (srv == null) {
+                                    statusText = "No server assigned"
+                                } else {
+                                    scope.launch {
+                                        val res = withContext(Dispatchers.IO) { HomeAssistantManager.executeAction(srv, act) }
+                                        statusText = if (res.first) "OK: ${act.label}" else "Error: ${res.second}"
+                                    }
+                                }
+                            }) { Text(stringResource(R.string.ha_test_action)) }
+                            TextButton(onClick = {
+                                actions = actions.filterNot { it.id == act.id }
+                                persistAndSync()
+                            }) { Text("Delete", color = Color(0xFFE57373)) }
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = { persistAndSync() },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.ha_save_sync))
+        }
+    }
+
+    editingServer?.let { initial ->
+        var name by remember(initial.id) { mutableStateOf(initial.name) }
+        var url by remember(initial.id) { mutableStateOf(initial.url) }
+        var fallbackUrl by remember(initial.id) { mutableStateOf(initial.fallbackUrl) }
+        var token by remember(initial.id) { mutableStateOf(initial.token) }
+
+        AlertDialog(
+            onDismissRequest = { editingServer = null },
+            title = { Text(stringResource(R.string.ha_servers_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true)
+                    OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("URL") }, singleLine = true)
+                    OutlinedTextField(value = fallbackUrl, onValueChange = { fallbackUrl = it }, label = { Text("Fallback URL") }, singleLine = true)
+                    OutlinedTextField(
+                        value = token,
+                        onValueChange = { token = it },
+                        label = { Text("Long-Lived Token") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val updated = initial.copy(name = name.trim(), url = url.trim(), fallbackUrl = fallbackUrl.trim(), token = token.trim())
+                    servers = if (servers.any { it.id == updated.id }) servers.map { if (it.id == updated.id) updated else it } else servers + updated
+                    editingServer = null
+                    persistAndSync()
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editingServer = null }) { Text("Cancel") } },
+        )
+    }
+
+    editingAction?.let { initial ->
+        var label by remember(initial.id) { mutableStateOf(initial.label) }
+        var serverId by remember(initial.id) { mutableStateOf(initial.serverId) }
+        var domain by remember(initial.id) { mutableStateOf(initial.domain) }
+        var service by remember(initial.id) { mutableStateOf(initial.service) }
+        var entityId by remember(initial.id) { mutableStateOf(initial.entityId) }
+        var dataJson by remember(initial.id) { mutableStateOf(initial.dataJson) }
+        var toastText by remember(initial.id) { mutableStateOf(initial.toastText) }
+        var haptic by remember(initial.id) { mutableStateOf(initial.haptic) }
+        var requireConfirm by remember(initial.id) { mutableStateOf(initial.requireConfirm) }
+        var execMode by remember(initial.id) { mutableStateOf(initial.execMode) }
+
+        AlertDialog(
+            onDismissRequest = { editingAction = null },
+            title = { Text(stringResource(R.string.ha_actions_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(value = label, onValueChange = { label = it }, label = { Text("Label") }, singleLine = true)
+                    OutlinedTextField(value = domain, onValueChange = { domain = it }, label = { Text("Domain") }, singleLine = true)
+                    OutlinedTextField(value = service, onValueChange = { service = it }, label = { Text("Service") }, singleLine = true)
+                    OutlinedTextField(value = entityId, onValueChange = { entityId = it }, label = { Text("Entity ID") }, singleLine = true)
+                    OutlinedTextField(value = dataJson, onValueChange = { dataJson = it }, label = { Text("Data JSON (optional)") }, singleLine = true)
+                    OutlinedTextField(value = toastText, onValueChange = { toastText = it }, label = { Text("Toast (empty = none)") }, singleLine = true)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = requireConfirm, onCheckedChange = { requireConfirm = it })
+                        Text("Require 2.5s confirm", fontSize = 13.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = execMode == "phone_only", onCheckedChange = { execMode = if (it) "phone_only" else "watch_first" })
+                        Text("Phone only (no watch direct)", fontSize = 13.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val updated = initial.copy(
+                        label = label.trim().ifBlank { "$domain.$service" },
+                        serverId = serverId.ifBlank { servers.firstOrNull()?.id.orEmpty() },
+                        domain = domain.trim(),
+                        service = service.trim(),
+                        entityId = entityId.trim(),
+                        dataJson = dataJson.trim(),
+                        toastText = toastText,
+                        haptic = haptic,
+                        requireConfirm = requireConfirm,
+                        execMode = execMode,
+                    )
+                    actions = if (actions.any { it.id == updated.id }) actions.map { if (it.id == updated.id) updated else it } else actions + updated
+                    editingAction = null
+                    persistAndSync()
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editingAction = null }) { Text("Cancel") } },
+        )
+    }
+}

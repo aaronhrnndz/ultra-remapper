@@ -283,6 +283,7 @@ fun CompanionAppRoot(
     var activeTab by remember { mutableStateOf(CompanionTab.BUTTONS) }
     var showDevOptionsScreen by remember { mutableStateOf(false) }
     var showAnimationEditor by remember { mutableStateOf(false) }
+    var showHaSettingsScreen by remember { mutableStateOf(false) }
 
     // v3.0.0 Dynamic Modes & Overlay Config State
     var watchModes by remember {
@@ -758,6 +759,31 @@ fun CompanionAppRoot(
             },
             onBack = { showAnimationEditor = false }
         )
+        return
+    }
+
+    if (showHaSettingsScreen) {
+        BackHandler { showHaSettingsScreen = false }
+        androidx.compose.material3.Surface(color = Color(0xFF0E1015), modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                TextButton(
+                    onClick = { showHaSettingsScreen = false },
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text("< Back", color = UltraOrange)
+                }
+                HomeAssistantSettingsScreen(
+                    onSyncToWatch = { json ->
+                        dataLayerBridge.sendCommandToWatch(
+                            JSONObject().apply {
+                                put("type", "set_ha_config")
+                                put("config", json)
+                            }
+                        )
+                    }
+                )
+            }
+        }
         return
     }
 
@@ -1427,6 +1453,32 @@ fun CompanionAppRoot(
                             enabled = watchConnectedAny,
                             onToggle = { updateHapticSwitch(!isHapticEnabled) }
                         )
+                        // Home Assistant Configuration Entry
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.bg)
+                                .clickable { showHaSettingsScreen = true }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.ha_section_title),
+                                    color = palette.textPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp
+                                )
+                                Text(
+                                    text = stringResource(R.string.ha_servers_title) + " & " + stringResource(R.string.ha_actions_title),
+                                    color = palette.textSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            Text("›", color = UltraOrange, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        }
                         // Mode Switch Animation Editor Entry
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
