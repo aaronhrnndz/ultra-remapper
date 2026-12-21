@@ -56,7 +56,11 @@ object WatchActionCatalog {
         "save_parking" to R.string.action_save_parking,
         "nav_parking" to R.string.action_nav_parking,
         "water_eject" to R.string.action_water_eject,
-        "lte_toggle" to R.string.action_lte_toggle
+        "lte_toggle" to R.string.action_lte_toggle,
+        "swipe_left" to R.string.action_swipe_left,
+        "swipe_right" to R.string.action_swipe_right,
+        "swipe_up" to R.string.action_swipe_up,
+        "swipe_down" to R.string.action_swipe_down
     )
 
     val homeAssistantActions = listOf(
@@ -92,6 +96,11 @@ object WatchActionCatalog {
 
     fun getActionLabel(context: Context, action: String, installedApps: List<WatchAppEntry>): String {
         if (action == "none" || action.isBlank()) return context.getString(R.string.action_none)
+        if (action.startsWith("ha:")) {
+            val id = action.removePrefix("ha:")
+            val found = HomeAssistantManager.getActions(context).firstOrNull { it.id == id }
+            return found?.label?.ifBlank { "${found.domain}.${found.service}" } ?: id
+        }
         if (action.startsWith("app:")) {
             val pkg = action.removePrefix("app:")
             return installedApps.firstOrNull { it.pkg == pkg }?.label ?: pkg

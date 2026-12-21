@@ -60,6 +60,10 @@ object Mapping {
         "nav_parking" to R.string.action_nav_parking,
         "water_eject" to R.string.action_water_eject,
         "lte_toggle" to R.string.action_lte_toggle,
+        "swipe_left" to R.string.action_swipe_left,
+        "swipe_right" to R.string.action_swipe_right,
+        "swipe_up" to R.string.action_swipe_up,
+        "swipe_down" to R.string.action_swipe_down,
     )
 
     val homeAssistantActions = listOf(
@@ -126,6 +130,9 @@ object Mapping {
 
     fun label(context: Context, action: String): String {
         if (action == "none") return context.getString(R.string.nothing)
+        if (action.startsWith("ha:")) {
+            return HomeAssistantManager.getActionLabel(context, action.removePrefix("ha:"))
+        }
         if (!action.startsWith("app:")) {
             val resId = actionDefinitions.firstOrNull { it.first == action }?.second
             return if (resId != null) context.getString(resId) else action
@@ -141,6 +148,7 @@ object Mapping {
     fun categoryLabel(context: Context, action: String): String = when {
         action == "none" -> ""
         action.startsWith("app:") -> "App"
+        action.startsWith("ha:") -> "HA"
         modeActions.any { it.first == action } -> "Modes"
         shealthActions.any { it.first == action } -> "Health"
         samsungActions.any { it.first == action } -> "Samsung"
@@ -184,6 +192,10 @@ object Mapping {
             "wireless_debugging" -> UtilityActions.openWirelessDebugging(context, backToHome)
             "water_eject" -> UtilityActions.ejectWater(context)
             "lte_toggle" -> UtilityActions.toggleLteData(context)
+            "swipe_left" -> BottomButtonService.instance?.dispatchSwipe("left")
+            "swipe_right" -> BottomButtonService.instance?.dispatchSwipe("right")
+            "swipe_up" -> BottomButtonService.instance?.dispatchSwipe("up")
+            "swipe_down" -> BottomButtonService.instance?.dispatchSwipe("down")
             "ha_assist" -> triggerHaAssist(context, backToHome)
             "shealth_workout" -> triggerSamsungHealthQuickButton(context, backToHome)
             "shealth_route" -> launchRouteMode(context, backToHome)
@@ -208,7 +220,19 @@ object Mapping {
                     context.applicationContext.startActivity(intent)
                 } catch (_: Exception) {}
             }
-            else -> if (action.startsWith("app:")) {
+            else -> if (action.startsWith("ha:")) {
+                val haId = action.removePrefix("ha:")
+                val cfg = HomeAssistantManager.getActionById(context, haId)
+                if (cfg == null) {
+                    Toast.makeText(context.applicationContext, context.getString(R.string.toast_ha_configure_on_phone), Toast.LENGTH_LONG).show()
+                } else if (cfg.requireConfirm) {
+                    if (ConfirmOverlayManager.armOrConfirm(context, action, cfg.label)) {
+                        HomeAssistantManager.triggerAction(context, haId)
+                    }
+                } else {
+                    HomeAssistantManager.triggerAction(context, haId)
+                }
+            } else if (action.startsWith("app:")) {
                 context.packageManager.getLaunchIntentForPackage(action.removePrefix("app:"))
                     ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     ?.apply { if (backToHome) addFlags(Intent.FLAG_ACTIVITY_TASK_ON_HOME) }

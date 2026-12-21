@@ -296,4 +296,17 @@
     <string name="anim_pill_opacity">Pillen-Deckkraft</string>
     <string name="anim_section_ring">Ring</string>
     <string name="anim_section_pill">Pille</string>
+    <string name="action_swipe_left">Nach links wischen (Tiles)</string>
+    <string name="action_swipe_right">Nach rechts wischen (Tiles)</string>
+    <string name="action_swipe_up">Nach oben wischen</string>
+    <string name="action_swipe_down">Nach unten wischen</string>
+    <string name="toast_ha_error">Home Assistant-Fehler: %1$s</string>
+    <string name="ha_section_title">Home Assistant</string>
+    <string name="ha_servers_title">Server</string>
+    <string name="ha_actions_title">Benutzerdefinierte Aktionen</string>
+    <string name="ha_add_server">Server hinzufügen</string>
+    <string name="ha_add_action">Aktion hinzufügen</string>
+    <string name="ha_test_connection">Verbindung testen</string>
+    <string name="ha_test_action">Aktion testen</string>
+    <string name="ha_save_sync">Speichern &amp; mit Uhr synchronisieren</string>
 </resources>

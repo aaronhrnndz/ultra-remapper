@@ -243,6 +243,12 @@ class CompanionSyncService : WearableListenerService() {
                             val enabled = json.optBoolean("enabled", false)
                             UpdateChecker.setBetaChannel(context, enabled)
                         }
+                        "set_ha_config" -> {
+                            val cfgJson = json.optString("config")
+                            if (cfgJson.isNotBlank()) {
+                                HomeAssistantManager.saveConfigJson(context, cfgJson)
+                            }
+                        }
                         "open_a11y" -> {
                             try {
                                 val launchCtx = BottomButtonService.instance ?: context

@@ -73,6 +73,41 @@ class BottomButtonService : AccessibilityService() {
         } catch (_: Exception) {}
     }
 
+    fun dispatchSwipe(direction: String): Boolean {
+        val dm = resources.displayMetrics
+        val w = dm.widthPixels.toFloat()
+        val h = dm.heightPixels.toFloat()
+        val cx = w / 2f
+        val cy = h / 2f
+        val path = Path().apply {
+            when (direction) {
+                "left" -> {
+                    moveTo(w * 0.85f, cy)
+                    lineTo(w * 0.15f, cy)
+                }
+                "right" -> {
+                    moveTo(w * 0.15f, cy)
+                    lineTo(w * 0.85f, cy)
+                }
+                "up" -> {
+                    moveTo(cx, h * 0.82f)
+                    lineTo(cx, h * 0.18f)
+                }
+                "down" -> {
+                    moveTo(cx, h * 0.18f)
+                    lineTo(cx, h * 0.82f)
+                }
+                else -> return false
+            }
+        }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 180L)
+        return try {
+            dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun performSingleTapAction() {
         val mappedAction = Mapping.get(this, "bottom_single")
         if (mappedAction != "none") {

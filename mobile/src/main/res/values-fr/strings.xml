@@ -296,4 +296,17 @@
     <string name="anim_pill_opacity">Opacité de la pilule</string>
     <string name="anim_section_ring">Anneau</string>
     <string name="anim_section_pill">Pilule</string>
+    <string name="action_swipe_left">Glisser à gauche (Tuiles)</string>
+    <string name="action_swipe_right">Glisser à droite (Tuiles)</string>
+    <string name="action_swipe_up">Glisser vers le haut</string>
+    <string name="action_swipe_down">Glisser vers le bas</string>
+    <string name="toast_ha_error">Erreur Home Assistant : %1$s</string>
+    <string name="ha_section_title">Home Assistant</string>
+    <string name="ha_servers_title">Serveurs</string>
+    <string name="ha_actions_title">Actions personnalisées</string>
+    <string name="ha_add_server">Ajouter un serveur</string>
+    <string name="ha_add_action">Ajouter une action</string>
+    <string name="ha_test_connection">Tester la connexion</string>
+    <string name="ha_test_action">Tester l\'action</string>
+    <string name="ha_save_sync">Enregistrer et synchroniser</string>
 </resources>

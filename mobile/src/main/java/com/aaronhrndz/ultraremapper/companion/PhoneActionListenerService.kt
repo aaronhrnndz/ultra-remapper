@@ -166,6 +166,29 @@ class PhoneActionListenerService : WearableListenerService() {
                 return
             }
 
+            if (action.startsWith("ha:")) {
+                val haId = action.removePrefix("ha:")
+                ioExecutor.execute {
+                    val cfg = HomeAssistantManager.getActions(appCtx).firstOrNull { it.id == haId }
+                    val res = HomeAssistantManager.executeAction(appCtx, haId)
+                    mainHandler.post {
+                        if (res.first) {
+                            val toastText = cfg?.toastText.orEmpty()
+                            if (toastText.isNotBlank()) {
+                                Toast.makeText(appCtx, toastText, Toast.LENGTH_SHORT).show()
+                            }
+                        } else {
+                            Toast.makeText(
+                                appCtx,
+                                appCtx.getString(R.string.toast_ha_error, res.second),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                }
+                return
+            }
+
             mainHandler.post {
                 when (action) {
                     "phone_find" -> toggleFindMyPhone(appCtx)
