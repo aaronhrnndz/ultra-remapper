@@ -296,8 +296,9 @@
     <string name="anim_pill_opacity">Pillen-Deckkraft</string>
     <string name="anim_section_ring">Ring</string>
     <string name="anim_section_pill">Pille</string>
-    <string name="action_swipe_left">Nach links wischen (Tiles)</string>
-    <string name="action_swipe_right">Nach rechts wischen (Tiles)</string>
+    <string name="action_swipe_left">Nach links wischen</string>
+    <string name="action_swipe_right">Nach rechts wischen</string>
+    <string name="cat_ui">Oberflächen-Navigation</string>
     <string name="action_swipe_up">Nach oben wischen</string>
     <string name="action_swipe_down">Nach unten wischen</string>
     <string name="toast_ha_error">Home Assistant-Fehler: %1$s</string>

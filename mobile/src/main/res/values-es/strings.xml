@@ -295,10 +295,11 @@
     <string name="anim_pill_opacity">Opacidad de píldora</string>
     <string name="anim_section_ring">Anillo</string>
     <string name="anim_section_pill">Píldora</string>
-    <string name="action_swipe_left">Desplazar a la izquierda (Tiles)</string>
-    <string name="action_swipe_right">Desplazar a la derecha (Tiles)</string>
+    <string name="action_swipe_left">Desplazar a la izquierda</string>
+    <string name="action_swipe_right">Desplazar a la derecha</string>
     <string name="action_swipe_up">Desplazar arriba</string>
     <string name="action_swipe_down">Desplazar abajo</string>
+    <string name="cat_ui">Manejo de la interfaz</string>
     <string name="toast_ha_error">Error de Home Assistant: %1$s</string>
     <string name="ha_section_title">Home Assistant</string>
     <string name="ha_servers_title">Servidores</string>

@@ -2615,6 +2615,7 @@ fun CompanionAppRoot(
                         // 2. SECTION: WATCH ACTIONS (reorganized by purpose)
                         val watchSections = listOf(
                             context.getString(R.string.cat_media) to WatchActionCatalog.mediaActions,
+                            context.getString(R.string.cat_ui) to WatchActionCatalog.uiActions,
                             context.getString(R.string.cat_utility) to WatchActionCatalog.utilityActions,
                             context.getString(R.string.cat_ha) to WatchActionCatalog.homeAssistantActions,
                             context.getString(R.string.cat_samsung) to WatchActionCatalog.samsungActions,

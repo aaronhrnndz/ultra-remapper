@@ -296,8 +296,9 @@
     <string name="anim_pill_opacity">Opacité de la pilule</string>
     <string name="anim_section_ring">Anneau</string>
     <string name="anim_section_pill">Pilule</string>
-    <string name="action_swipe_left">Glisser à gauche (Tuiles)</string>
-    <string name="action_swipe_right">Glisser à droite (Tuiles)</string>
+    <string name="action_swipe_left">Glisser à gauche</string>
+    <string name="action_swipe_right">Glisser à droite</string>
+    <string name="cat_ui">Navigation interface</string>
     <string name="action_swipe_up">Glisser vers le haut</string>
     <string name="action_swipe_down">Glisser vers le bas</string>
     <string name="toast_ha_error">Erreur Home Assistant : %1$s</string>

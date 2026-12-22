@@ -56,7 +56,10 @@ object WatchActionCatalog {
         "save_parking" to R.string.action_save_parking,
         "nav_parking" to R.string.action_nav_parking,
         "water_eject" to R.string.action_water_eject,
-        "lte_toggle" to R.string.action_lte_toggle,
+        "lte_toggle" to R.string.action_lte_toggle
+    )
+
+    val uiActions = listOf(
         "swipe_left" to R.string.action_swipe_left,
         "swipe_right" to R.string.action_swipe_right,
         "swipe_up" to R.string.action_swipe_up,
@@ -92,7 +95,7 @@ object WatchActionCatalog {
         "mode_prev" to R.string.action_mode_prev
     )
 
-    private val allStaticActions = (modeActions + shealthActions + samsungActions + devActions + utilityActions + phoneActions + homeAssistantActions + mediaActions).toMap()
+    private val allStaticActions = (modeActions + shealthActions + samsungActions + devActions + utilityActions + uiActions + phoneActions + homeAssistantActions + mediaActions).toMap()
 
     fun getActionLabel(context: Context, action: String, installedApps: List<WatchAppEntry>): String {
         if (action == "none" || action.isBlank()) return context.getString(R.string.action_none)

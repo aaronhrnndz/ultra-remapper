@@ -318,10 +318,11 @@ The definitive fix to make it work reliably is to freeze Samsung Pay from Ultra 
     <string name="intro_modes_count">%1$d modes configured</string>
     <string name="complication_active_mode_label">Active Mode</string>
     <string name="complication_active_mode_title">Mode</string>
-    <string name="action_swipe_left">Swipe left (Tiles)</string>
-    <string name="action_swipe_right">Swipe right (Tiles)</string>
+    <string name="action_swipe_left">Swipe left</string>
+    <string name="action_swipe_right">Swipe right</string>
     <string name="action_swipe_up">Swipe up</string>
     <string name="action_swipe_down">Swipe down</string>
+    <string name="cat_ui">Interface Navigation</string>
     <string name="overlay_repeat_to_confirm">Repeat to confirm</string>
     <string name="toast_ha_configure_on_phone">Configure this Home Assistant action in the phone app</string>
     <string name="toast_ha_error">Home Assistant error: %1$s</string>

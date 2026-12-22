@@ -312,8 +312,9 @@ Paramètres de la montre › Applications › Applications par défaut › Assis
     <string name="intro_modes_count">%1$d modes définis</string>
     <string name="complication_active_mode_label">Mode actif</string>
     <string name="complication_active_mode_title">Mode</string>
-    <string name="action_swipe_left">Glisser à gauche (Tuiles)</string>
-    <string name="action_swipe_right">Glisser à droite (Tuiles)</string>
+    <string name="action_swipe_left">Glisser à gauche</string>
+    <string name="action_swipe_right">Glisser à droite</string>
+    <string name="cat_ui">Navigation interface</string>
     <string name="action_swipe_up">Glisser vers le haut</string>
     <string name="action_swipe_down">Glisser vers le bas</string>
     <string name="overlay_repeat_to_confirm">Répétez pour confirmer</string>

@@ -295,10 +295,11 @@
     <string name="anim_pill_opacity">Pill opacity</string>
     <string name="anim_section_ring">Ring</string>
     <string name="anim_section_pill">Pill</string>
-    <string name="action_swipe_left">Swipe left (Tiles)</string>
-    <string name="action_swipe_right">Swipe right (Tiles)</string>
+    <string name="action_swipe_left">Swipe left</string>
+    <string name="action_swipe_right">Swipe right</string>
     <string name="action_swipe_up">Swipe up</string>
     <string name="action_swipe_down">Swipe down</string>
+    <string name="cat_ui">Interface Navigation</string>
     <string name="toast_ha_error">Home Assistant error: %1$s</string>
     <string name="ha_section_title">Home Assistant</string>
     <string name="ha_servers_title">Servers</string>
