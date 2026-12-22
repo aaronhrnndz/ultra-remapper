@@ -111,7 +111,7 @@ fun HomeAssistantSettingsScreen(
                             Text("Fallback: ${srv.fallbackUrl}", fontSize = 11.sp, color = Color.Gray)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val btnBlue = Color(0xFF007AFF)
+                            val btnBlue = Color(0xFF29B6F6)
                             val btnRed = Color(0xFFFF1744)
                             TextButton(onClick = { editingServer = srv }) { Text("Edit", color = btnBlue, fontWeight = FontWeight.SemiBold) }
                             val srvBusy = serverBusyMap[srv.id] == true
@@ -188,7 +188,7 @@ fun HomeAssistantSettingsScreen(
                             Text("Reconfirmación 2,5 s", fontSize = 11.sp, color = Color(0xFF9AA3B2))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val btnBlue = Color(0xFF007AFF)
+                            val btnBlue = Color(0xFF29B6F6)
                             val btnRed = Color(0xFFFF1744)
                             TextButton(onClick = { editingAction = act }) { Text("Edit", color = btnBlue, fontWeight = FontWeight.SemiBold) }
                             TextButton(onClick = {

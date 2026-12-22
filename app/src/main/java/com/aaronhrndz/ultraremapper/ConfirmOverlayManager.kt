@@ -138,9 +138,18 @@ object ConfirmOverlayManager {
                 container.scaleX = 0.94f
                 container.scaleY = 0.94f
                 container.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(FADE_IN_MS).start()
-                hint.animate().scaleX(1.12f).scaleY(1.12f).setDuration(850L).withEndAction {
-                    hint.animate().scaleX(1.0f).scaleY(1.0f).setDuration(850L).start()
-                }.start()
+                val scaleX = android.animation.ObjectAnimator.ofFloat(hint, "scaleX", 1.0f, 1.13f).apply {
+                    duration = 380L
+                    repeatCount = 5
+                    repeatMode = android.animation.ValueAnimator.REVERSE
+                }
+                val scaleY = android.animation.ObjectAnimator.ofFloat(hint, "scaleY", 1.0f, 1.13f).apply {
+                    duration = 380L
+                    repeatCount = 5
+                    repeatMode = android.animation.ValueAnimator.REVERSE
+                }
+                scaleX.start()
+                scaleY.start()
             } catch (_: Throwable) {}
         }
     }

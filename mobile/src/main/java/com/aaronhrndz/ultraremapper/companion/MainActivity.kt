@@ -1453,32 +1453,6 @@ fun CompanionAppRoot(
                             enabled = watchConnectedAny,
                             onToggle = { updateHapticSwitch(!isHapticEnabled) }
                         )
-                        // Home Assistant Configuration Entry
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(palette.bg)
-                                .clickable { showHaSettingsScreen = true }
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.ha_section_title),
-                                    color = palette.textPrimary,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp
-                                )
-                                Text(
-                                    text = stringResource(R.string.ha_servers_title) + " & " + stringResource(R.string.ha_actions_title),
-                                    color = palette.textSecondary,
-                                    fontSize = 12.sp
-                                )
-                            }
-                            Text("›", color = UltraOrange, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        }
                         // Mode Switch Animation Editor Entry
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -2222,6 +2196,36 @@ fun CompanionAppRoot(
                                 modifier = Modifier.padding(top = 6.dp, start = 4.dp)
                             )
                         }
+                    }
+                }
+
+                // 5b. HOME ASSISTANT STANDALONE CARD (below Samsung Pay)
+                item(key = "home_assistant_row") {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(palette.cardBg)
+                            .border(1.dp, palette.border, RoundedCornerShape(18.dp))
+                            .clickable { showHaSettingsScreen = true }
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.ha_section_title),
+                                color = palette.textPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            )
+                            Text(
+                                text = stringResource(R.string.ha_servers_title) + " & " + stringResource(R.string.ha_actions_title),
+                                color = palette.textSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Text("›", color = UltraOrange, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     }
                 }
 

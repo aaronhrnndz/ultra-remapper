@@ -26,6 +26,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -875,6 +876,18 @@ fun MobileModesHeaderCard(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(20.dp))
                         .background(palette.cardBg)
+                        .drawWithContent {
+                            drawContent()
+                            val glowAlpha = if (isActive) 0.28f else 0.12f
+                            drawRoundRect(
+                                brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                                    colors = listOf(Color.Transparent, modeColor.copy(alpha = glowAlpha)),
+                                    center = center,
+                                    radius = size.maxDimension * 0.72f
+                                ),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(20.dp.toPx(), 20.dp.toPx())
+                            )
+                        }
                         .border(
                             width = if (isActive) 2.dp else 1.2.dp,
                             color = if (isActive) modeColor else modeColor.copy(alpha = 0.45f),
