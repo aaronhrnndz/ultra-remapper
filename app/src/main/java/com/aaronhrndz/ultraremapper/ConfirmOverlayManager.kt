@@ -89,8 +89,7 @@ object ConfirmOverlayManager {
                 }
 
                 val pillBg = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(Color.argb(55, 255, 255, 255))
-                    setStroke(2, Color.argb(110, 255, 255, 255))
+                    setColor(Color.argb(60, 255, 255, 255))
                     cornerRadius = 999f
                 }
 
@@ -148,14 +147,14 @@ object ConfirmOverlayManager {
                 container.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(FADE_IN_MS).start()
                 val interp = android.view.animation.AccelerateDecelerateInterpolator()
                 val scaleX = android.animation.ObjectAnimator.ofFloat(hint, "scaleX", 1.0f, 1.08f).apply {
-                    duration = 410L
-                    repeatCount = 5
+                    duration = 700L
+                    repeatCount = android.animation.ValueAnimator.INFINITE
                     repeatMode = android.animation.ValueAnimator.REVERSE
                     interpolator = interp
                 }
                 val scaleY = android.animation.ObjectAnimator.ofFloat(hint, "scaleY", 1.0f, 1.08f).apply {
-                    duration = 410L
-                    repeatCount = 5
+                    duration = 700L
+                    repeatCount = android.animation.ValueAnimator.INFINITE
                     repeatMode = android.animation.ValueAnimator.REVERSE
                     interpolator = interp
                 }
