@@ -88,22 +88,30 @@ object ConfirmOverlayManager {
                     alpha = 0f
                 }
 
+                val pillBg = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(Color.argb(55, 255, 255, 255))
+                    setStroke(2, Color.argb(110, 255, 255, 255))
+                    cornerRadius = 999f
+                }
+
                 val actionTitle = TextView(winCtx).apply {
                     text = actionLabel
                     setTextColor(Color.WHITE)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
                     typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                     gravity = Gravity.CENTER
                     maxLines = 2
+                    background = pillBg
+                    setPadding(32, 14, 32, 14)
                 }
 
                 val hint = TextView(winCtx).apply {
                     text = winCtx.getString(R.string.overlay_repeat_to_confirm)
                     setTextColor(Color.WHITE)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    typeface = Typeface.create("sans-serif", Typeface.NORMAL)
                     gravity = Gravity.CENTER
-                    setPadding(0, 22, 0, 0)
+                    setPadding(0, 34, 0, 0)
                 }
 
                 if (actionLabel.isNotBlank()) container.addView(actionTitle)
@@ -138,15 +146,18 @@ object ConfirmOverlayManager {
                 container.scaleX = 0.94f
                 container.scaleY = 0.94f
                 container.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(FADE_IN_MS).start()
-                val scaleX = android.animation.ObjectAnimator.ofFloat(hint, "scaleX", 1.0f, 1.13f).apply {
-                    duration = 380L
+                val interp = android.view.animation.AccelerateDecelerateInterpolator()
+                val scaleX = android.animation.ObjectAnimator.ofFloat(hint, "scaleX", 1.0f, 1.08f).apply {
+                    duration = 410L
                     repeatCount = 5
                     repeatMode = android.animation.ValueAnimator.REVERSE
+                    interpolator = interp
                 }
-                val scaleY = android.animation.ObjectAnimator.ofFloat(hint, "scaleY", 1.0f, 1.13f).apply {
-                    duration = 380L
+                val scaleY = android.animation.ObjectAnimator.ofFloat(hint, "scaleY", 1.0f, 1.08f).apply {
+                    duration = 410L
                     repeatCount = 5
                     repeatMode = android.animation.ValueAnimator.REVERSE
+                    interpolator = interp
                 }
                 scaleX.start()
                 scaleY.start()
