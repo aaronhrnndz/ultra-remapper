@@ -24,7 +24,8 @@ import android.widget.TextView
 object ConfirmOverlayManager {
     private const val CONFIRM_WINDOW_MS = 2500L
     private const val FADE_IN_MS = 550L
-    private const val FADE_OUT_MS = 1800L
+    private const val FADE_OUT_FAST_MS = 180L
+    private const val FADE_OUT_SLOW_MS = 1800L
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -35,7 +36,7 @@ object ConfirmOverlayManager {
 
     private var activeView: View? = null
     private var activeWm: WindowManager? = null
-    private val expireRunnable = Runnable { dismissWithFade() }
+    private val expireRunnable = Runnable { dismissWithFade(FADE_OUT_SLOW_MS) }
 
     /**
      * Returns true if the action is already armed and should execute now (and dismisses overlay).
@@ -47,7 +48,7 @@ object ConfirmOverlayManager {
             armedActionKey = null
             armedUntilMs = 0L
             mainHandler.removeCallbacks(expireRunnable)
-            dismissWithFade()
+            dismissWithFade(FADE_OUT_FAST_MS)
             return true
         }
 
@@ -137,14 +138,14 @@ object ConfirmOverlayManager {
                 container.scaleX = 0.94f
                 container.scaleY = 0.94f
                 container.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(FADE_IN_MS).start()
-                hint.animate().alpha(0.5f).setDuration(600L).withEndAction {
-                    hint.animate().alpha(1f).setDuration(600L).start()
+                hint.animate().scaleX(1.12f).scaleY(1.12f).setDuration(850L).withEndAction {
+                    hint.animate().scaleX(1.0f).scaleY(1.0f).setDuration(850L).start()
                 }.start()
             } catch (_: Throwable) {}
         }
     }
 
-    private fun dismissWithFade() {
+    private fun dismissWithFade(durationMs: Long) {
         mainHandler.post {
             val view = activeView ?: return@post
             val wm = activeWm ?: return@post
@@ -153,7 +154,7 @@ object ConfirmOverlayManager {
                 armedUntilMs = 0L
             }
             view.animate().cancel()
-            view.animate().alpha(0f).setDuration(FADE_OUT_MS).withEndAction {
+            view.animate().alpha(0f).setDuration(durationMs).withEndAction {
                 try { wm.removeViewImmediate(view) } catch (_: Throwable) {}
                 if (activeView === view) {
                     activeView = null

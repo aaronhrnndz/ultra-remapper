@@ -111,8 +111,9 @@ fun HomeAssistantSettingsScreen(
                             Text("Fallback: ${srv.fallbackUrl}", fontSize = 11.sp, color = Color.Gray)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val btnAccent = Color(0xFFFF6B00)
-                            TextButton(onClick = { editingServer = srv }) { Text("Edit", color = btnAccent) }
+                            val btnBlue = Color(0xFF007AFF)
+                            val btnRed = Color(0xFFFF1744)
+                            TextButton(onClick = { editingServer = srv }) { Text("Edit", color = btnBlue, fontWeight = FontWeight.SemiBold) }
                             val srvBusy = serverBusyMap[srv.id] == true
                             val srvRes = serverResultMap[srv.id]
                             TextButton(
@@ -129,15 +130,15 @@ fun HomeAssistantSettingsScreen(
                                 }
                             ) {
                                 if (srvBusy) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = btnAccent)
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = btnBlue)
                                 } else {
-                                    Text(srvRes ?: stringResource(R.string.ha_test_connection), color = btnAccent)
+                                    Text(srvRes ?: stringResource(R.string.ha_test_connection), color = btnBlue, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                             TextButton(onClick = {
                                 servers = servers.filterNot { it.id == srv.id }
                                 persistAndSync()
-                            }) { Text("Delete", color = Color(0xFFFF3B30), fontWeight = FontWeight.Bold) }
+                            }) { Text("Delete", color = btnRed, fontWeight = FontWeight.Bold) }
                         }
                     }
                 }
@@ -187,13 +188,14 @@ fun HomeAssistantSettingsScreen(
                             Text("Reconfirmación 2,5 s", fontSize = 11.sp, color = Color(0xFF9AA3B2))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val btnAccent = Color(0xFFFF6B00)
-                            TextButton(onClick = { editingAction = act }) { Text("Edit", color = btnAccent) }
+                            val btnBlue = Color(0xFF007AFF)
+                            val btnRed = Color(0xFFFF1744)
+                            TextButton(onClick = { editingAction = act }) { Text("Edit", color = btnBlue, fontWeight = FontWeight.SemiBold) }
                             TextButton(onClick = {
                                 val copy = act.copy(id = UUID.randomUUID().toString().take(8), label = "${act.label} (copy)")
                                 actions = actions + copy
                                 persistAndSync()
-                            }) { Text("Clone", color = btnAccent) }
+                            }) { Text("Clone", color = btnBlue, fontWeight = FontWeight.SemiBold) }
                             val actBusy = actionBusyMap[act.id] == true
                             val actRes = actionResultMap[act.id]
                             TextButton(
@@ -219,15 +221,15 @@ fun HomeAssistantSettingsScreen(
                                 }
                             ) {
                                 if (actBusy) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = btnAccent)
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = btnBlue)
                                 } else {
-                                    Text(actRes ?: stringResource(R.string.ha_test_action), color = btnAccent)
+                                    Text(actRes ?: stringResource(R.string.ha_test_action), color = btnBlue, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                             TextButton(onClick = {
                                 actions = actions.filterNot { it.id == act.id }
                                 persistAndSync()
-                            }) { Text("Delete", color = Color(0xFFFF3B30), fontWeight = FontWeight.Bold) }
+                            }) { Text("Delete", color = btnRed, fontWeight = FontWeight.Bold) }
                         }
                     }
                 }
