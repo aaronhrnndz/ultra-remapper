@@ -27,6 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -878,13 +881,21 @@ fun MobileModesHeaderCard(
                         .background(palette.cardBg)
                         .drawWithContent {
                             drawContent()
-                            val baseAlpha = if (isActive) 0.22f else 0.10f
-                            val cr = androidx.compose.ui.geometry.CornerRadius(20.dp.toPx(), 20.dp.toPx())
-                            listOf(56.dp to 0.22f, 32.dp to 0.42f, 16.dp to 0.72f).forEach { (w, mult) ->
-                                drawRoundRect(
-                                    color = modeColor.copy(alpha = baseAlpha * mult),
-                                    cornerRadius = cr,
-                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = w.toPx())
+                            val glowAlpha = if (isActive) 0.42f else 0.18f
+                            val strokePx = 14.dp.toPx()
+                            val blurPx = 22.dp.toPx()
+                            val crPx = 20.dp.toPx()
+                            drawIntoCanvas { canvas ->
+                                val paint = android.graphics.Paint().apply {
+                                    isAntiAlias = true
+                                    style = android.graphics.Paint.Style.STROKE
+                                    strokeWidth = strokePx
+                                    color = modeColor.copy(alpha = glowAlpha).toArgb()
+                                    maskFilter = android.graphics.BlurMaskFilter(blurPx, android.graphics.BlurMaskFilter.Blur.NORMAL)
+                                }
+                                canvas.nativeCanvas.drawRoundRect(
+                                    0f, 0f, size.width, size.height,
+                                    crPx, crPx, paint
                                 )
                             }
                         }
