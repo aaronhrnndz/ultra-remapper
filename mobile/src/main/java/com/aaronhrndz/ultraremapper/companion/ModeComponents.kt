@@ -878,16 +878,15 @@ fun MobileModesHeaderCard(
                         .background(palette.cardBg)
                         .drawWithContent {
                             drawContent()
-                            val glowAlpha = if (isActive) 0.34f else 0.16f
-                            drawRoundRect(
-                                brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                                    0.68f to Color.Transparent,
-                                    1.0f to modeColor.copy(alpha = glowAlpha),
-                                    center = center,
-                                    radius = size.maxDimension * 0.65f
-                                ),
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(20.dp.toPx(), 20.dp.toPx())
-                            )
+                            val baseAlpha = if (isActive) 0.22f else 0.10f
+                            val cr = androidx.compose.ui.geometry.CornerRadius(20.dp.toPx(), 20.dp.toPx())
+                            listOf(28.dp to 0.25f, 16.dp to 0.45f, 8.dp to 0.75f).forEach { (w, mult) ->
+                                drawRoundRect(
+                                    color = modeColor.copy(alpha = baseAlpha * mult),
+                                    cornerRadius = cr,
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = w.toPx())
+                                )
+                            }
                         }
                         .border(
                             width = if (isActive) 2.dp else 1.2.dp,

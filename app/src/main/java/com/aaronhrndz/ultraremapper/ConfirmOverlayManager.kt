@@ -25,7 +25,7 @@ object ConfirmOverlayManager {
     private const val CONFIRM_WINDOW_MS = 2500L
     private const val FADE_IN_MS = 550L
     private const val FADE_OUT_FAST_MS = 180L
-    private const val FADE_OUT_SLOW_MS = 1800L
+    private const val FADE_OUT_SLOW_MS = 1200L
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -44,7 +44,7 @@ object ConfirmOverlayManager {
      */
     fun armOrConfirm(context: Context, actionKey: String, actionLabel: String): Boolean {
         val now = System.currentTimeMillis()
-        if (armedActionKey == actionKey && now <= armedUntilMs) {
+        if (armedActionKey == actionKey && (now <= armedUntilMs || activeView != null)) {
             armedActionKey = null
             armedUntilMs = 0L
             mainHandler.removeCallbacks(expireRunnable)
@@ -146,13 +146,13 @@ object ConfirmOverlayManager {
                 container.scaleY = 0.94f
                 container.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(FADE_IN_MS).start()
                 val interp = android.view.animation.AccelerateDecelerateInterpolator()
-                val scaleX = android.animation.ObjectAnimator.ofFloat(hint, "scaleX", 1.0f, 1.08f).apply {
+                val scaleX = android.animation.ObjectAnimator.ofFloat(hint, "scaleX", 1.0f, 1.05f).apply {
                     duration = 700L
                     repeatCount = android.animation.ValueAnimator.INFINITE
                     repeatMode = android.animation.ValueAnimator.REVERSE
                     interpolator = interp
                 }
-                val scaleY = android.animation.ObjectAnimator.ofFloat(hint, "scaleY", 1.0f, 1.08f).apply {
+                val scaleY = android.animation.ObjectAnimator.ofFloat(hint, "scaleY", 1.0f, 1.05f).apply {
                     duration = 700L
                     repeatCount = android.animation.ValueAnimator.INFINITE
                     repeatMode = android.animation.ValueAnimator.REVERSE
@@ -168,16 +168,14 @@ object ConfirmOverlayManager {
         mainHandler.post {
             val view = activeView ?: return@post
             val wm = activeWm ?: return@post
-            if (armedActionKey != null && System.currentTimeMillis() > armedUntilMs) {
-                armedActionKey = null
-                armedUntilMs = 0L
-            }
             view.animate().cancel()
             view.animate().alpha(0f).setDuration(durationMs).withEndAction {
                 try { wm.removeViewImmediate(view) } catch (_: Throwable) {}
                 if (activeView === view) {
                     activeView = null
                     activeWm = null
+                    armedActionKey = null
+                    armedUntilMs = 0L
                 }
             }.start()
         }
