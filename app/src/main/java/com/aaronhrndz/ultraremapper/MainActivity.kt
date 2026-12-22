@@ -2418,6 +2418,28 @@ private fun ActionPicker(
                 }
             }
 
+            // Synced custom Home Assistant actions (ha:<id>)
+            val haCustomWatchActions = HomeAssistantManager.getActions(context)
+            items(haCustomWatchActions, key = { "ha_custom_${it.id}" }) { haAct ->
+                val actKey = "ha:${haAct.id}"
+                val selected = actKey == current
+                RadioButton(
+                    selected = selected,
+                    onSelect = { onSelect(actKey) },
+                    label = {
+                        Text(
+                            haAct.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1,
+                            modifier = Modifier.basicMarquee()
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, transformationSpec),
+                    transformation = SurfaceTransformation(transformationSpec)
+                )
+            }
+
             items(Mapping.homeAssistantActions, key = { "ha_${it.first}" }) { (action, labelRes) ->
                 val selected = action == current
                 RadioButton(

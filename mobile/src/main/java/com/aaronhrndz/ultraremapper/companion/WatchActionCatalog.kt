@@ -86,7 +86,6 @@ object WatchActionCatalog {
         "phone_ringer" to R.string.action_phone_ringer,
         "phone_lock" to R.string.action_phone_lock,
         "phone_dnd" to R.string.action_phone_dnd,
-        "phone_ha_event" to R.string.action_phone_ha_event,
         "phone_whatsapp_audio" to R.string.action_phone_whatsapp_audio
     )
 

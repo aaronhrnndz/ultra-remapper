@@ -32,15 +32,18 @@ fun HomeAssistantSettingsScreen(
 
     var servers by remember { mutableStateOf(HomeAssistantManager.getServers(context)) }
     var actions by remember { mutableStateOf(HomeAssistantManager.getActions(context)) }
-    var statusText by remember { mutableStateOf("") }
 
     var editingServer by remember { mutableStateOf<HaServerConfig?>(null) }
     var editingAction by remember { mutableStateOf<HaActionConfig?>(null) }
 
+    var serverStatusMap by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var actionStatusMap by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var saveStatus by remember { mutableStateOf("") }
+
     fun persistAndSync() {
         val json = HomeAssistantManager.saveConfig(context, servers, actions)
         onSyncToWatch(json)
-        statusText = "Saved & synced (${servers.size} servers, ${actions.size} actions)"
+        saveStatus = "Guardado y sincronizado (${servers.size} srv, ${actions.size} acc)"
     }
 
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
@@ -50,10 +53,6 @@ fun HomeAssistantSettingsScreen(
             fontWeight = FontWeight.Bold,
             color = Color.White,
         )
-        if (statusText.isNotBlank()) {
-            Spacer(Modifier.height(6.dp))
-            Text(text = statusText, fontSize = 12.sp, color = Color(0xFF81C784))
-        }
         Spacer(Modifier.height(12.dp))
 
         LazyColumn(
@@ -93,18 +92,21 @@ fun HomeAssistantSettingsScreen(
                             Text("Fallback: ${srv.fallbackUrl}", fontSize = 11.sp, color = Color.Gray)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { editingServer = srv }) { Text("Edit") }
+                            TextButton(onClick = { editingServer = srv }) { Text("Edit", color = Color(0xFF64B5F6)) }
                             TextButton(onClick = {
                                 scope.launch {
-                                    statusText = "Testing ${srv.name}..."
+                                    serverStatusMap = serverStatusMap + (srv.id to "Probando ${srv.name}...")
                                     val res = withContext(Dispatchers.IO) { HomeAssistantManager.testConnection(srv) }
-                                    statusText = "${srv.name}: ${res.second}"
+                                    serverStatusMap = serverStatusMap + (srv.id to res.second)
                                 }
-                            }) { Text(stringResource(R.string.ha_test_connection)) }
+                            }) { Text(stringResource(R.string.ha_test_connection), color = Color(0xFF81C784)) }
                             TextButton(onClick = {
                                 servers = servers.filterNot { it.id == srv.id }
                                 persistAndSync()
-                            }) { Text("Delete", color = Color(0xFFE57373)) }
+                            }) { Text("Delete", color = Color(0xFFFF3B30), fontWeight = FontWeight.Bold) }
+                        }
+                        serverStatusMap[srv.id]?.let { msg ->
+                            Text(msg, fontSize = 12.sp, color = if (msg.startsWith("OK")) Color(0xFF81C784) else Color(0xFFFFB74D), modifier = Modifier.padding(top = 4.dp))
                         }
                     }
                 }
@@ -146,27 +148,31 @@ fun HomeAssistantSettingsScreen(
                             Text("2.5s confirm", fontSize = 11.sp, color = Color(0xFFFFB74D))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { editingAction = act }) { Text("Edit") }
+                            TextButton(onClick = { editingAction = act }) { Text("Edit", color = Color(0xFF64B5F6)) }
                             TextButton(onClick = {
                                 val copy = act.copy(id = UUID.randomUUID().toString().take(8), label = "${act.label} (copy)")
                                 actions = actions + copy
                                 persistAndSync()
-                            }) { Text("Clone") }
+                            }) { Text("Clone", color = Color(0xFFFFB74D)) }
                             TextButton(onClick = {
                                 val srv = servers.firstOrNull { it.id == act.serverId }
                                 if (srv == null) {
-                                    statusText = "No server assigned"
+                                    actionStatusMap = actionStatusMap + (act.id to "Sin servidor asignado")
                                 } else {
                                     scope.launch {
+                                        actionStatusMap = actionStatusMap + (act.id to "Ejecutando...")
                                         val res = withContext(Dispatchers.IO) { HomeAssistantManager.executeAction(srv, act) }
-                                        statusText = if (res.first) "OK: ${act.label}" else "Error: ${res.second}"
+                                        actionStatusMap = actionStatusMap + (act.id to if (res.first) "OK" else "Error: ${res.second}")
                                     }
                                 }
-                            }) { Text(stringResource(R.string.ha_test_action)) }
+                            }) { Text(stringResource(R.string.ha_test_action), color = Color(0xFF81C784)) }
                             TextButton(onClick = {
                                 actions = actions.filterNot { it.id == act.id }
                                 persistAndSync()
-                            }) { Text("Delete", color = Color(0xFFE57373)) }
+                            }) { Text("Delete", color = Color(0xFFFF3B30), fontWeight = FontWeight.Bold) }
+                        }
+                        actionStatusMap[act.id]?.let { msg ->
+                            Text(msg, fontSize = 12.sp, color = if (msg == "OK") Color(0xFF81C784) else Color(0xFFFFB74D), modifier = Modifier.padding(top = 4.dp))
                         }
                     }
                 }
@@ -176,9 +182,13 @@ fun HomeAssistantSettingsScreen(
         Spacer(Modifier.height(10.dp))
         Button(
             onClick = { persistAndSync() },
+            colors = ButtonDefaults.buttonColors(contentColor = Color.White),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(stringResource(R.string.ha_save_sync))
+            Text(stringResource(R.string.ha_save_sync), color = Color.White, fontWeight = FontWeight.SemiBold)
+        }
+        if (saveStatus.isNotBlank()) {
+            Text(saveStatus, fontSize = 12.sp, color = Color(0xFF81C784), modifier = Modifier.padding(top = 6.dp))
         }
     }
 
