@@ -323,7 +323,7 @@ The definitive fix to make it work reliably is to freeze Samsung Pay from Ultra 
     <string name="action_swipe_up">Swipe up</string>
     <string name="action_swipe_down">Swipe down</string>
     <string name="cat_ui">Interface Navigation</string>
-    <string name="overlay_repeat_to_confirm">Repeat to confirm</string>
+    <string name="overlay_repeat_to_confirm">Repeat action to confirm</string>
     <string name="toast_ha_configure_on_phone">Configure this Home Assistant action in the phone app</string>
     <string name="toast_ha_error">Home Assistant error: %1$s</string>
 </resources>

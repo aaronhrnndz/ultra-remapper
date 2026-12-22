@@ -36,14 +36,25 @@ fun HomeAssistantSettingsScreen(
     var editingServer by remember { mutableStateOf<HaServerConfig?>(null) }
     var editingAction by remember { mutableStateOf<HaActionConfig?>(null) }
 
-    var serverStatusMap by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var actionStatusMap by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var saveStatus by remember { mutableStateOf("") }
+    var serverBusyMap by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    var serverResultMap by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var actionBusyMap by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    var actionResultMap by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var saveBusy by remember { mutableStateOf(false) }
+    var saveDone by remember { mutableStateOf(false) }
 
     fun persistAndSync() {
         val json = HomeAssistantManager.saveConfig(context, servers, actions)
         onSyncToWatch(json)
-        saveStatus = "Guardado y sincronizado (${servers.size} srv, ${actions.size} acc)"
+        scope.launch {
+            saveBusy = true
+            saveDone = false
+            kotlinx.coroutines.delay(450L)
+            saveBusy = false
+            saveDone = true
+            kotlinx.coroutines.delay(2500L)
+            saveDone = false
+        }
     }
 
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
@@ -92,21 +103,33 @@ fun HomeAssistantSettingsScreen(
                             Text("Fallback: ${srv.fallbackUrl}", fontSize = 11.sp, color = Color.Gray)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { editingServer = srv }) { Text("Edit", color = Color(0xFF64B5F6)) }
-                            TextButton(onClick = {
-                                scope.launch {
-                                    serverStatusMap = serverStatusMap + (srv.id to "Probando ${srv.name}...")
-                                    val res = withContext(Dispatchers.IO) { HomeAssistantManager.testConnection(srv) }
-                                    serverStatusMap = serverStatusMap + (srv.id to res.second)
+                            val btnBlue = Color(0xFF64B5F6)
+                            TextButton(onClick = { editingServer = srv }) { Text("Edit", color = btnBlue) }
+                            val srvBusy = serverBusyMap[srv.id] == true
+                            val srvRes = serverResultMap[srv.id]
+                            TextButton(
+                                enabled = !srvBusy,
+                                onClick = {
+                                    scope.launch {
+                                        serverBusyMap = serverBusyMap + (srv.id to true)
+                                        val res = withContext(Dispatchers.IO) { HomeAssistantManager.testConnection(srv) }
+                                        serverBusyMap = serverBusyMap + (srv.id to false)
+                                        serverResultMap = serverResultMap + (srv.id to if (res.first) "Conectado" else "Error")
+                                        kotlinx.coroutines.delay(2500L)
+                                        serverResultMap = serverResultMap - srv.id
+                                    }
                                 }
-                            }) { Text(stringResource(R.string.ha_test_connection), color = Color(0xFF81C784)) }
+                            ) {
+                                if (srvBusy) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = btnBlue)
+                                } else {
+                                    Text(srvRes ?: stringResource(R.string.ha_test_connection), color = btnBlue)
+                                }
+                            }
                             TextButton(onClick = {
                                 servers = servers.filterNot { it.id == srv.id }
                                 persistAndSync()
                             }) { Text("Delete", color = Color(0xFFFF3B30), fontWeight = FontWeight.Bold) }
-                        }
-                        serverStatusMap[srv.id]?.let { msg ->
-                            Text(msg, fontSize = 12.sp, color = if (msg.startsWith("OK")) Color(0xFF81C784) else Color(0xFFFFB74D), modifier = Modifier.padding(top = 4.dp))
                         }
                     }
                 }
@@ -148,31 +171,47 @@ fun HomeAssistantSettingsScreen(
                             Text("2.5s confirm", fontSize = 11.sp, color = Color(0xFFFFB74D))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { editingAction = act }) { Text("Edit", color = Color(0xFF64B5F6)) }
+                            val btnBlue = Color(0xFF64B5F6)
+                            TextButton(onClick = { editingAction = act }) { Text("Edit", color = btnBlue) }
                             TextButton(onClick = {
                                 val copy = act.copy(id = UUID.randomUUID().toString().take(8), label = "${act.label} (copy)")
                                 actions = actions + copy
                                 persistAndSync()
-                            }) { Text("Clone", color = Color(0xFFFFB74D)) }
-                            TextButton(onClick = {
-                                val srv = servers.firstOrNull { it.id == act.serverId }
-                                if (srv == null) {
-                                    actionStatusMap = actionStatusMap + (act.id to "Sin servidor asignado")
-                                } else {
-                                    scope.launch {
-                                        actionStatusMap = actionStatusMap + (act.id to "Ejecutando...")
-                                        val res = withContext(Dispatchers.IO) { HomeAssistantManager.executeAction(srv, act) }
-                                        actionStatusMap = actionStatusMap + (act.id to if (res.first) "OK" else "Error: ${res.second}")
+                            }) { Text("Clone", color = btnBlue) }
+                            val actBusy = actionBusyMap[act.id] == true
+                            val actRes = actionResultMap[act.id]
+                            TextButton(
+                                enabled = !actBusy,
+                                onClick = {
+                                    val srv = servers.firstOrNull { it.id == act.serverId }
+                                    if (srv == null) {
+                                        scope.launch {
+                                            actionResultMap = actionResultMap + (act.id to "Sin servidor")
+                                            kotlinx.coroutines.delay(2500L)
+                                            actionResultMap = actionResultMap - act.id
+                                        }
+                                    } else {
+                                        scope.launch {
+                                            actionBusyMap = actionBusyMap + (act.id to true)
+                                            val res = withContext(Dispatchers.IO) { HomeAssistantManager.executeAction(srv, act) }
+                                            actionBusyMap = actionBusyMap + (act.id to false)
+                                            actionResultMap = actionResultMap + (act.id to if (res.first) "Acción ejecutada" else "Error")
+                                            kotlinx.coroutines.delay(2500L)
+                                            actionResultMap = actionResultMap - act.id
+                                        }
                                     }
                                 }
-                            }) { Text(stringResource(R.string.ha_test_action), color = Color(0xFF81C784)) }
+                            ) {
+                                if (actBusy) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = btnBlue)
+                                } else {
+                                    Text(actRes ?: stringResource(R.string.ha_test_action), color = btnBlue)
+                                }
+                            }
                             TextButton(onClick = {
                                 actions = actions.filterNot { it.id == act.id }
                                 persistAndSync()
                             }) { Text("Delete", color = Color(0xFFFF3B30), fontWeight = FontWeight.Bold) }
-                        }
-                        actionStatusMap[act.id]?.let { msg ->
-                            Text(msg, fontSize = 12.sp, color = if (msg == "OK") Color(0xFF81C784) else Color(0xFFFFB74D), modifier = Modifier.padding(top = 4.dp))
                         }
                     }
                 }
@@ -182,13 +221,19 @@ fun HomeAssistantSettingsScreen(
         Spacer(Modifier.height(10.dp))
         Button(
             onClick = { persistAndSync() },
+            enabled = !saveBusy,
             colors = ButtonDefaults.buttonColors(contentColor = Color.White),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(stringResource(R.string.ha_save_sync), color = Color.White, fontWeight = FontWeight.SemiBold)
-        }
-        if (saveStatus.isNotBlank()) {
-            Text(saveStatus, fontSize = 12.sp, color = Color(0xFF81C784), modifier = Modifier.padding(top = 6.dp))
+            if (saveBusy) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+            } else {
+                Text(
+                    if (saveDone) "Enviado al reloj" else stringResource(R.string.ha_save_sync),
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
     }
 

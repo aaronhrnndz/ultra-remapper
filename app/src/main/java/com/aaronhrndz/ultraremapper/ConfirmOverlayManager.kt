@@ -23,8 +23,8 @@ import android.widget.TextView
  */
 object ConfirmOverlayManager {
     private const val CONFIRM_WINDOW_MS = 2500L
-    private const val FADE_IN_MS = 150L
-    private const val FADE_OUT_MS = 200L
+    private const val FADE_IN_MS = 280L
+    private const val FADE_OUT_MS = 900L
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -82,30 +82,30 @@ object ConfirmOverlayManager {
                 val container = LinearLayout(winCtx).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
-                    setPadding(40, 40, 40, 40)
-                    setBackgroundColor(Color.argb(205, 8, 10, 14))
+                    setPadding(36, 36, 36, 36)
+                    setBackgroundColor(Color.argb(150, 8, 10, 14))
                     alpha = 0f
                 }
 
-                val title = TextView(winCtx).apply {
-                    text = winCtx.getString(R.string.overlay_repeat_to_confirm)
+                val actionTitle = TextView(winCtx).apply {
+                    text = actionLabel
                     setTextColor(Color.WHITE)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
                     typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                     gravity = Gravity.CENTER
-                }
-
-                val sub = TextView(winCtx).apply {
-                    text = actionLabel
-                    setTextColor(Color.argb(210, 200, 220, 255))
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                    gravity = Gravity.CENTER
-                    setPadding(0, 10, 0, 0)
                     maxLines = 2
                 }
 
-                container.addView(title)
-                if (actionLabel.isNotBlank()) container.addView(sub)
+                val hint = TextView(winCtx).apply {
+                    text = winCtx.getString(R.string.overlay_repeat_to_confirm)
+                    setTextColor(Color.argb(220, 210, 225, 255))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    gravity = Gravity.CENTER
+                    setPadding(0, 12, 0, 0)
+                }
+
+                if (actionLabel.isNotBlank()) container.addView(actionTitle)
+                container.addView(hint)
 
                 var flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
@@ -123,9 +123,9 @@ object ConfirmOverlayManager {
                     flags,
                     PixelFormat.TRANSLUCENT
                 ).apply {
-                    dimAmount = 0.55f
+                    dimAmount = 0.45f
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        blurBehindRadius = 24
+                        blurBehindRadius = 40
                     }
                     windowAnimations = 0
                 }
