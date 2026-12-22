@@ -219,7 +219,7 @@ fun HomeAssistantSettingsScreen(
 
     editingAction?.let { initial ->
         var label by remember(initial.id) { mutableStateOf(initial.label) }
-        var serverId by remember(initial.id) { mutableStateOf(initial.serverId) }
+        var serverId by remember(initial.id) { mutableStateOf(initial.serverId.ifBlank { servers.firstOrNull()?.id.orEmpty() }) }
         var domain by remember(initial.id) { mutableStateOf(initial.domain) }
         var service by remember(initial.id) { mutableStateOf(initial.service) }
         var entityId by remember(initial.id) { mutableStateOf(initial.entityId) }
@@ -229,24 +229,129 @@ fun HomeAssistantSettingsScreen(
         var requireConfirm by remember(initial.id) { mutableStateOf(initial.requireConfirm) }
         var execMode by remember(initial.id) { mutableStateOf(initial.execMode) }
 
+        var servicesMap by remember(serverId) { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
+        var entitiesList by remember(serverId) { mutableStateOf<List<HaEntityInfo>>(emptyList()) }
+        var loadingHa by remember(serverId) { mutableStateOf(false) }
+
+        var serverExpanded by remember { mutableStateOf(false) }
+        var domainExpanded by remember { mutableStateOf(false) }
+        var serviceExpanded by remember { mutableStateOf(false) }
+        var entityExpanded by remember { mutableStateOf(false) }
+
+        LaunchedEffect(serverId) {
+            val srv = servers.firstOrNull { it.id == serverId } ?: return@LaunchedEffect
+            loadingHa = true
+            val svc = withContext(Dispatchers.IO) { HomeAssistantManager.fetchServices(srv) }
+            val ent = withContext(Dispatchers.IO) { HomeAssistantManager.fetchStates(srv) }
+            servicesMap = svc
+            entitiesList = ent
+            loadingHa = false
+        }
+
+        val domainOptions = remember(servicesMap, entitiesList) {
+            (servicesMap.keys + entitiesList.map { it.domain }).distinct().sorted()
+        }
+        val serviceOptions = remember(servicesMap, domain) {
+            servicesMap[domain] ?: listOf("toggle", "turn_on", "turn_off")
+        }
+        val entityOptions = remember(entitiesList, domain) {
+            if (domain.isBlank()) entitiesList else entitiesList.filter { it.domain == domain }
+        }
+
         AlertDialog(
             onDismissRequest = { editingAction = null },
             title = { Text(stringResource(R.string.ha_actions_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (loadingHa) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    if (servers.size > 1) {
+                        Box {
+                            OutlinedButton(onClick = { serverExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                                val srvName = servers.firstOrNull { it.id == serverId }?.name ?: "Server"
+                                Text("Server: $srvName")
+                            }
+                            DropdownMenu(expanded = serverExpanded, onDismissRequest = { serverExpanded = false }) {
+                                servers.forEach { srv ->
+                                    DropdownMenuItem(
+                                        text = { Text(srv.name) },
+                                        onClick = {
+                                            serverId = srv.id
+                                            serverExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Box {
+                        OutlinedButton(onClick = { domainExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Domain: ${domain.ifBlank { "select..." }}")
+                        }
+                        DropdownMenu(expanded = domainExpanded, onDismissRequest = { domainExpanded = false }) {
+                            domainOptions.forEach { d ->
+                                DropdownMenuItem(
+                                    text = { Text(d) },
+                                    onClick = {
+                                        domain = d
+                                        val svcs = servicesMap[d]
+                                        if (!svcs.isNullOrEmpty() && service !in svcs) service = svcs.first()
+                                        if (entityId.isNotBlank() && !entityId.startsWith("$d.")) entityId = ""
+                                        domainExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Box {
+                        OutlinedButton(onClick = { serviceExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Service: ${service.ifBlank { "select..." }}")
+                        }
+                        DropdownMenu(expanded = serviceExpanded, onDismissRequest = { serviceExpanded = false }) {
+                            serviceOptions.forEach { s ->
+                                DropdownMenuItem(
+                                    text = { Text(s) },
+                                    onClick = {
+                                        service = s
+                                        serviceExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Box {
+                        OutlinedButton(onClick = { entityExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Entity: ${entityId.ifBlank { "select..." }}")
+                        }
+                        DropdownMenu(expanded = entityExpanded, onDismissRequest = { entityExpanded = false }) {
+                            entityOptions.forEach { e ->
+                                DropdownMenuItem(
+                                    text = { Text("${e.friendlyName} (${e.entityId})") },
+                                    onClick = {
+                                        entityId = e.entityId
+                                        if (label.isBlank() || label == "New Action") label = e.friendlyName
+                                        entityExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
                     OutlinedTextField(value = label, onValueChange = { label = it }, label = { Text("Label") }, singleLine = true)
-                    OutlinedTextField(value = domain, onValueChange = { domain = it }, label = { Text("Domain") }, singleLine = true)
-                    OutlinedTextField(value = service, onValueChange = { service = it }, label = { Text("Service") }, singleLine = true)
-                    OutlinedTextField(value = entityId, onValueChange = { entityId = it }, label = { Text("Entity ID") }, singleLine = true)
-                    OutlinedTextField(value = dataJson, onValueChange = { dataJson = it }, label = { Text("Data JSON (optional)") }, singleLine = true)
                     OutlinedTextField(value = toastText, onValueChange = { toastText = it }, label = { Text("Toast (empty = none)") }, singleLine = true)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = requireConfirm, onCheckedChange = { requireConfirm = it })
-                        Text("Require 2.5s confirm", fontSize = 13.sp)
+                        Column {
+                            Text("Reconfirmar acción", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text("Pide repetir el gesto en una ventana de 2,5 segundos", fontSize = 11.sp, color = Color.Gray)
+                        }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = execMode == "phone_only", onCheckedChange = { execMode = if (it) "phone_only" else "watch_first" })
-                        Text("Phone only (no watch direct)", fontSize = 13.sp)
+                        Column {
+                            Text("Solo enviar desde el móvil", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text("Por defecto lo envía el reloj (y usa el móvil si no llega)", fontSize = 11.sp, color = Color.Gray)
+                        }
                     }
                 }
             },
