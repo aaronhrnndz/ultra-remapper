@@ -310,4 +310,18 @@
     <string name="ha_test_connection">Tester la connexion</string>
     <string name="ha_test_action">Tester l\'action</string>
     <string name="ha_save_sync">Enregistrer et synchroniser</string>
+    <string name="ha_sent_to_watch">Envoyé à la montre</string>
+    <string name="ha_connected">Connecté</string>
+    <string name="ha_action_executed">Action exécutée</string>
+    <string name="ha_error">Erreur</string>
+    <string name="ha_no_server">Aucun serveur</string>
+    <string name="ha_edit">Modifier</string>
+    <string name="ha_clone">Cloner</string>
+    <string name="ha_delete">Supprimer</string>
+    <string name="ha_save">Enregistrer</string>
+    <string name="ha_cancel">Annuler</string>
+    <string name="ha_reconfirm_title">Reconfirmer l\'action</string>
+    <string name="ha_reconfirm_desc">Demande de répéter le geste dans un délai de 2,5 secondes</string>
+    <string name="ha_phone_only_title">Envoyer uniquement depuis le téléphone</string>
+    <string name="ha_phone_only_desc">Par défaut la montre l\'envoie (téléphone en secours)</string>
 </resources>

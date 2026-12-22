@@ -309,4 +309,18 @@
     <string name="ha_test_connection">Test connection</string>
     <string name="ha_test_action">Test action</string>
     <string name="ha_save_sync">Save &amp; Sync to Watch</string>
+    <string name="ha_sent_to_watch">Sent to watch</string>
+    <string name="ha_connected">Connected</string>
+    <string name="ha_action_executed">Action executed</string>
+    <string name="ha_error">Error</string>
+    <string name="ha_no_server">No server</string>
+    <string name="ha_edit">Edit</string>
+    <string name="ha_clone">Clone</string>
+    <string name="ha_delete">Delete</string>
+    <string name="ha_save">Save</string>
+    <string name="ha_cancel">Cancel</string>
+    <string name="ha_reconfirm_title">Reconfirm action</string>
+    <string name="ha_reconfirm_desc">Asks to repeat the gesture within 2.5 seconds</string>
+    <string name="ha_phone_only_title">Send only from phone</string>
+    <string name="ha_phone_only_desc">By default the watch sends it (and uses phone if unreachable)</string>
 </resources>

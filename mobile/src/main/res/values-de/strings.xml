@@ -310,4 +310,18 @@
     <string name="ha_test_connection">Verbindung testen</string>
     <string name="ha_test_action">Aktion testen</string>
     <string name="ha_save_sync">Speichern &amp; mit Uhr synchronisieren</string>
+    <string name="ha_sent_to_watch">An Uhr gesendet</string>
+    <string name="ha_connected">Verbunden</string>
+    <string name="ha_action_executed">Aktion ausgeführt</string>
+    <string name="ha_error">Fehler</string>
+    <string name="ha_no_server">Kein Server</string>
+    <string name="ha_edit">Bearbeiten</string>
+    <string name="ha_clone">Klonen</string>
+    <string name="ha_delete">Löschen</string>
+    <string name="ha_save">Speichern</string>
+    <string name="ha_cancel">Abbrechen</string>
+    <string name="ha_reconfirm_title">Aktion bestätigen</string>
+    <string name="ha_reconfirm_desc">Fordert Wiederholung der Geste innerhalb von 2,5 Sekunden</string>
+    <string name="ha_phone_only_title">Nur vom Handy senden</string>
+    <string name="ha_phone_only_desc">Standardmäßig sendet die Uhr (Handy als Fallback)</string>
 </resources>

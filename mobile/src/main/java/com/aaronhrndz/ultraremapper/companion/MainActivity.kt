@@ -764,7 +764,7 @@ fun CompanionAppRoot(
 
     if (showHaSettingsScreen) {
         BackHandler { showHaSettingsScreen = false }
-        androidx.compose.material3.Surface(color = Color(0xFF0E1015), modifier = Modifier.fillMaxSize()) {
+        androidx.compose.material3.Surface(color = palette.bg, modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
                 TextButton(
                     onClick = { showHaSettingsScreen = false },
@@ -1076,6 +1076,16 @@ fun CompanionAppRoot(
 
                 // 2.5 DYNAMIC MODES CAROUSEL (Header + Buttons/Gestures per mode card)
                 item(key = "modes_header_card") {
+                    if (!watchConnectedAny) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp)
+                        ) {
+                            androidx.compose.material3.CircularProgressIndicator(color = UltraOrange)
+                        }
+                    } else {
                     MobileModesHeaderCard(
                         modes = watchModes,
                         selectedMode = selectedMode,
@@ -1276,6 +1286,7 @@ fun CompanionAppRoot(
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

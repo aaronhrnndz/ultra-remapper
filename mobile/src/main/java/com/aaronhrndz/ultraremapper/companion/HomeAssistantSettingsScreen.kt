@@ -29,6 +29,7 @@ fun HomeAssistantSettingsScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val palette = LocalPalette.current
 
     var servers by remember { mutableStateOf(HomeAssistantManager.getServers(context)) }
     var actions by remember { mutableStateOf(HomeAssistantManager.getActions(context)) }
@@ -62,7 +63,7 @@ fun HomeAssistantSettingsScreen(
             text = stringResource(R.string.ha_section_title),
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
-            color = Color.White,
+            color = palette.textPrimary,
         )
         Spacer(Modifier.height(12.dp))
 
@@ -76,7 +77,7 @@ fun HomeAssistantSettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.ha_servers_title), fontWeight = FontWeight.SemiBold, color = Color.LightGray)
+                    Text(stringResource(R.string.ha_servers_title), fontWeight = FontWeight.SemiBold, color = palette.textSecondary)
                     Button(
                         onClick = {
                             editingServer = HaServerConfig(
@@ -100,15 +101,15 @@ fun HomeAssistantSettingsScreen(
             items(servers, key = { "srv_${it.id}" }) { srv ->
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF1A1D24),
-                    border = BorderStroke(1.dp, Color(0xFF2D3340)),
+                    color = palette.cardBg,
+                    border = BorderStroke(1.dp, palette.border),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.padding(12.dp)) {
-                        Text(srv.name, fontWeight = FontWeight.Bold, color = Color.White)
-                        Text(srv.url, fontSize = 12.sp, color = Color.Gray)
+                        Text(srv.name, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+                        Text(srv.url, fontSize = 12.sp, color = palette.textSecondary)
                         if (srv.fallbackUrl.isNotBlank()) {
-                            Text("Fallback: ${srv.fallbackUrl}", fontSize = 11.sp, color = Color.Gray)
+                            Text("Fallback: ${srv.fallbackUrl}", fontSize = 11.sp, color = palette.textSecondary)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             val btnBlue = Color(0xFF29B6F6)
@@ -151,7 +152,7 @@ fun HomeAssistantSettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.ha_actions_title), fontWeight = FontWeight.SemiBold, color = Color.LightGray)
+                    Text(stringResource(R.string.ha_actions_title), fontWeight = FontWeight.SemiBold, color = palette.textSecondary)
                     Button(
                         onClick = {
                             editingAction = HaActionConfig(
@@ -177,15 +178,15 @@ fun HomeAssistantSettingsScreen(
             items(actions, key = { "act_${it.id}" }) { act ->
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF1A1D24),
-                    border = BorderStroke(1.dp, Color(0xFF2D3340)),
+                    color = palette.cardBg,
+                    border = BorderStroke(1.dp, palette.border),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.padding(12.dp)) {
-                        Text(act.label, fontWeight = FontWeight.Bold, color = Color.White)
-                        Text("${act.domain}.${act.service} ${act.entityId}", fontSize = 12.sp, color = Color.Gray)
+                        Text(act.label, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+                        Text("${act.domain}.${act.service} ${act.entityId}", fontSize = 12.sp, color = palette.textSecondary)
                         if (act.requireConfirm) {
-                            Text("Reconfirmación 2,5 s", fontSize = 11.sp, color = Color(0xFF9AA3B2))
+                            Text(stringResource(R.string.ha_reconfirm_title), fontSize = 11.sp, color = palette.textSecondary)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             val btnBlue = Color(0xFF29B6F6)
@@ -247,7 +248,7 @@ fun HomeAssistantSettingsScreen(
                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
             } else {
                 Text(
-                    if (saveDone) "Enviado al reloj" else stringResource(R.string.ha_save_sync),
+                    if (saveDone) stringResource(R.string.ha_sent_to_watch) else stringResource(R.string.ha_save_sync),
                     color = Color.White,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -415,15 +416,15 @@ fun HomeAssistantSettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = requireConfirm, onCheckedChange = { requireConfirm = it })
                         Column {
-                            Text("Reconfirmar acción", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                            Text("Pide repetir el gesto en una ventana de 2,5 segundos", fontSize = 11.sp, color = Color.Gray)
+                            Text(stringResource(R.string.ha_reconfirm_title), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text(stringResource(R.string.ha_reconfirm_desc), fontSize = 11.sp, color = palette.textSecondary)
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = execMode == "phone_only", onCheckedChange = { execMode = if (it) "phone_only" else "watch_first" })
                         Column {
-                            Text("Solo enviar desde el móvil", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                            Text("Por defecto lo envía el reloj (y usa el móvil si no llega)", fontSize = 11.sp, color = Color.Gray)
+                            Text(stringResource(R.string.ha_phone_only_title), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text(stringResource(R.string.ha_phone_only_desc), fontSize = 11.sp, color = palette.textSecondary)
                         }
                     }
                 }

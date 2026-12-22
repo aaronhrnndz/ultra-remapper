@@ -309,4 +309,18 @@
     <string name="ha_test_connection">Probar conexión</string>
     <string name="ha_test_action">Probar acción</string>
     <string name="ha_save_sync">Guardar y sincronizar al reloj</string>
+    <string name="ha_sent_to_watch">Enviado al reloj</string>
+    <string name="ha_connected">Conectado</string>
+    <string name="ha_action_executed">Acción ejecutada</string>
+    <string name="ha_error">Error</string>
+    <string name="ha_no_server">Sin servidor</string>
+    <string name="ha_edit">Editar</string>
+    <string name="ha_clone">Clonar</string>
+    <string name="ha_delete">Eliminar</string>
+    <string name="ha_save">Guardar</string>
+    <string name="ha_cancel">Cancelar</string>
+    <string name="ha_reconfirm_title">Reconfirmar acción</string>
+    <string name="ha_reconfirm_desc">Pide repetir el gesto en una ventana de 2,5 segundos</string>
+    <string name="ha_phone_only_title">Solo enviar desde el móvil</string>
+    <string name="ha_phone_only_desc">Por defecto lo envía el reloj (y usa el móvil si no llega)</string>
 </resources>
