@@ -146,14 +146,14 @@ object ConfirmOverlayManager {
                 container.scaleY = 0.94f
                 container.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(FADE_IN_MS).start()
                 val interp = android.view.animation.AccelerateDecelerateInterpolator()
-                val scaleX = android.animation.ObjectAnimator.ofFloat(hint, "scaleX", 1.0f, 1.05f).apply {
-                    duration = 700L
+                val scaleX = android.animation.ObjectAnimator.ofFloat(hint, "scaleX", 0.94f, 1.12f).apply {
+                    duration = 850L
                     repeatCount = android.animation.ValueAnimator.INFINITE
                     repeatMode = android.animation.ValueAnimator.REVERSE
                     interpolator = interp
                 }
-                val scaleY = android.animation.ObjectAnimator.ofFloat(hint, "scaleY", 1.0f, 1.05f).apply {
-                    duration = 700L
+                val scaleY = android.animation.ObjectAnimator.ofFloat(hint, "scaleY", 0.94f, 1.12f).apply {
+                    duration = 850L
                     repeatCount = android.animation.ValueAnimator.INFINITE
                     repeatMode = android.animation.ValueAnimator.REVERSE
                     interpolator = interp

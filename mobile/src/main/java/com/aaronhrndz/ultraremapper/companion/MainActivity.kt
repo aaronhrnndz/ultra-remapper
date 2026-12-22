@@ -765,12 +765,16 @@ fun CompanionAppRoot(
     if (showHaSettingsScreen) {
         BackHandler { showHaSettingsScreen = false }
         androidx.compose.material3.Surface(color = palette.bg, modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+            ) {
                 TextButton(
                     onClick = { showHaSettingsScreen = false },
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    Text("< Back", color = UltraOrange)
+                    Text("‹ " + stringResource(R.string.ha_cancel), color = UltraOrange, fontWeight = FontWeight.SemiBold)
                 }
                 HomeAssistantSettingsScreen(
                     onSyncToWatch = { json ->
