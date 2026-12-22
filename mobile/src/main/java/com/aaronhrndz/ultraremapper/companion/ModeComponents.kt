@@ -880,7 +880,7 @@ fun MobileModesHeaderCard(
                             drawContent()
                             val baseAlpha = if (isActive) 0.22f else 0.10f
                             val cr = androidx.compose.ui.geometry.CornerRadius(20.dp.toPx(), 20.dp.toPx())
-                            listOf(28.dp to 0.25f, 16.dp to 0.45f, 8.dp to 0.75f).forEach { (w, mult) ->
+                            listOf(56.dp to 0.22f, 32.dp to 0.42f, 16.dp to 0.72f).forEach { (w, mult) ->
                                 drawRoundRect(
                                     color = modeColor.copy(alpha = baseAlpha * mult),
                                     cornerRadius = cr,
