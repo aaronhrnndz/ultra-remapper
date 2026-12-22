@@ -23,8 +23,8 @@ import android.widget.TextView
  */
 object ConfirmOverlayManager {
     private const val CONFIRM_WINDOW_MS = 2500L
-    private const val FADE_IN_MS = 280L
-    private const val FADE_OUT_MS = 900L
+    private const val FADE_IN_MS = 550L
+    private const val FADE_OUT_MS = 1800L
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -83,7 +83,7 @@ object ConfirmOverlayManager {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
                     setPadding(36, 36, 36, 36)
-                    setBackgroundColor(Color.argb(150, 8, 10, 14))
+                    setBackgroundColor(Color.argb(175, 8, 10, 14))
                     alpha = 0f
                 }
 
@@ -98,10 +98,11 @@ object ConfirmOverlayManager {
 
                 val hint = TextView(winCtx).apply {
                     text = winCtx.getString(R.string.overlay_repeat_to_confirm)
-                    setTextColor(Color.argb(220, 210, 225, 255))
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    setTextColor(Color.WHITE)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
                     gravity = Gravity.CENTER
-                    setPadding(0, 12, 0, 0)
+                    setPadding(0, 22, 0, 0)
                 }
 
                 if (actionLabel.isNotBlank()) container.addView(actionTitle)
@@ -123,9 +124,9 @@ object ConfirmOverlayManager {
                     flags,
                     PixelFormat.TRANSLUCENT
                 ).apply {
-                    dimAmount = 0.45f
+                    dimAmount = 0.50f
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        blurBehindRadius = 40
+                        blurBehindRadius = 14
                     }
                     windowAnimations = 0
                 }
@@ -133,7 +134,12 @@ object ConfirmOverlayManager {
                 wm.addView(container, params)
                 activeView = container
                 activeWm = wm
-                container.animate().alpha(1f).setDuration(FADE_IN_MS).start()
+                container.scaleX = 0.94f
+                container.scaleY = 0.94f
+                container.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(FADE_IN_MS).start()
+                hint.animate().alpha(0.5f).setDuration(600L).withEndAction {
+                    hint.animate().alpha(1f).setDuration(600L).start()
+                }.start()
             } catch (_: Throwable) {}
         }
     }

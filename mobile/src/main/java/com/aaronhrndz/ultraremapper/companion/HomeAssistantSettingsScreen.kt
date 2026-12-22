@@ -77,14 +77,22 @@ fun HomeAssistantSettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(stringResource(R.string.ha_servers_title), fontWeight = FontWeight.SemiBold, color = Color.LightGray)
-                    TextButton(onClick = {
-                        editingServer = HaServerConfig(
-                            id = UUID.randomUUID().toString().take(8),
-                            name = "Home Assistant",
-                            url = "http://192.168.1.2:8123",
-                        )
-                    }) {
-                        Text("+ " + stringResource(R.string.ha_add_server))
+                    Button(
+                        onClick = {
+                            editingServer = HaServerConfig(
+                                id = UUID.randomUUID().toString().take(8),
+                                name = "Home Assistant",
+                                url = "http://192.168.1.2:8123",
+                            )
+                        },
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFFF6B00),
+                            contentColor = Color.White,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    ) {
+                        Text("+ " + stringResource(R.string.ha_add_server), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -103,8 +111,8 @@ fun HomeAssistantSettingsScreen(
                             Text("Fallback: ${srv.fallbackUrl}", fontSize = 11.sp, color = Color.Gray)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val btnBlue = Color(0xFF64B5F6)
-                            TextButton(onClick = { editingServer = srv }) { Text("Edit", color = btnBlue) }
+                            val btnAccent = Color(0xFFFF6B00)
+                            TextButton(onClick = { editingServer = srv }) { Text("Edit", color = btnAccent) }
                             val srvBusy = serverBusyMap[srv.id] == true
                             val srvRes = serverResultMap[srv.id]
                             TextButton(
@@ -121,9 +129,9 @@ fun HomeAssistantSettingsScreen(
                                 }
                             ) {
                                 if (srvBusy) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = btnBlue)
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = btnAccent)
                                 } else {
-                                    Text(srvRes ?: stringResource(R.string.ha_test_connection), color = btnBlue)
+                                    Text(srvRes ?: stringResource(R.string.ha_test_connection), color = btnAccent)
                                 }
                             }
                             TextButton(onClick = {
@@ -143,16 +151,24 @@ fun HomeAssistantSettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(stringResource(R.string.ha_actions_title), fontWeight = FontWeight.SemiBold, color = Color.LightGray)
-                    TextButton(onClick = {
-                        editingAction = HaActionConfig(
-                            id = UUID.randomUUID().toString().take(8),
-                            label = "New Action",
-                            serverId = servers.firstOrNull()?.id.orEmpty(),
-                            domain = "light",
-                            service = "toggle",
-                        )
-                    }) {
-                        Text("+ " + stringResource(R.string.ha_add_action))
+                    Button(
+                        onClick = {
+                            editingAction = HaActionConfig(
+                                id = UUID.randomUUID().toString().take(8),
+                                label = "New Action",
+                                serverId = servers.firstOrNull()?.id.orEmpty(),
+                                domain = "light",
+                                service = "toggle",
+                            )
+                        },
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFFF6B00),
+                            contentColor = Color.White,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    ) {
+                        Text("+ " + stringResource(R.string.ha_add_action), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -168,16 +184,16 @@ fun HomeAssistantSettingsScreen(
                         Text(act.label, fontWeight = FontWeight.Bold, color = Color.White)
                         Text("${act.domain}.${act.service} ${act.entityId}", fontSize = 12.sp, color = Color.Gray)
                         if (act.requireConfirm) {
-                            Text("2.5s confirm", fontSize = 11.sp, color = Color(0xFFFFB74D))
+                            Text("Reconfirmación 2,5 s", fontSize = 11.sp, color = Color(0xFF9AA3B2))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val btnBlue = Color(0xFF64B5F6)
-                            TextButton(onClick = { editingAction = act }) { Text("Edit", color = btnBlue) }
+                            val btnAccent = Color(0xFFFF6B00)
+                            TextButton(onClick = { editingAction = act }) { Text("Edit", color = btnAccent) }
                             TextButton(onClick = {
                                 val copy = act.copy(id = UUID.randomUUID().toString().take(8), label = "${act.label} (copy)")
                                 actions = actions + copy
                                 persistAndSync()
-                            }) { Text("Clone", color = btnBlue) }
+                            }) { Text("Clone", color = btnAccent) }
                             val actBusy = actionBusyMap[act.id] == true
                             val actRes = actionResultMap[act.id]
                             TextButton(
@@ -203,9 +219,9 @@ fun HomeAssistantSettingsScreen(
                                 }
                             ) {
                                 if (actBusy) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = btnBlue)
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = btnAccent)
                                 } else {
-                                    Text(actRes ?: stringResource(R.string.ha_test_action), color = btnBlue)
+                                    Text(actRes ?: stringResource(R.string.ha_test_action), color = btnAccent)
                                 }
                             }
                             TextButton(onClick = {
