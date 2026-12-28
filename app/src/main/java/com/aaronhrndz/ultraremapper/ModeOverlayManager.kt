@@ -293,12 +293,14 @@ object ModeOverlayManager {
 
     private fun isDisplayInverted(context: Context, wm: WindowManager): Boolean {
         return try {
-            val rot = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                context.display?.rotation
-            } else {
-                @Suppress("DEPRECATION")
-                wm.defaultDisplay?.rotation
-            }
+            val dm = context.getSystemService(android.hardware.display.DisplayManager::class.java)
+            val rot = dm?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.rotation
+                ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    context.display?.rotation
+                } else {
+                    @Suppress("DEPRECATION")
+                    wm.defaultDisplay?.rotation
+                }
             rot == android.view.Surface.ROTATION_180
         } catch (_: Throwable) {
             false

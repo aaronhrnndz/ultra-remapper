@@ -65,7 +65,6 @@
 
         <activity
             android:name=".MainActivity"
-            android:screenOrientation="nosensor"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -93,7 +92,6 @@
             android:launchMode="singleInstance"
             android:taskAffinity="com.aaronhrndz.ultraremapper.flashlight"
             android:noHistory="true"
-            android:screenOrientation="nosensor"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
 
         <activity
@@ -102,7 +100,6 @@
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:launchMode="singleTop"
-            android:screenOrientation="nosensor"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
 
         <activity
