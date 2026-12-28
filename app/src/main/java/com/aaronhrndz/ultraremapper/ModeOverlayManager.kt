@@ -187,9 +187,8 @@ object ModeOverlayManager {
         val scale = (config.pillSizePct / 100f) * (pending.screenMinPx / 400f)
 
         var pillView: ModePillView? = null
-        var pillParams: WindowManager.LayoutParams? = null
         var centerY = 0
-        var topY = (32f * (pending.screenMinPx / 400f)).roundToInt()
+        var topY = (28f * (pending.screenMinPx / 400f)).roundToInt()
 
         if (config.showPill && mode.name.isNotBlank()) {
             val modeColorOpaque = Color.rgb(
@@ -215,14 +214,17 @@ object ModeOverlayManager {
                 maxWidthPx = maxWidthPx
             )
 
-            // Measure upfront so centerY is exact from frame 0
+            // Measure base pill height so we can reserve the vertical travel range in one static window
+            // (zero WindowManager.updateViewLayout calls during animation -> no SurfaceFlinger flicker)
             pv.measure(
                 View.MeasureSpec.makeMeasureSpec(maxWidthPx, View.MeasureSpec.AT_MOST),
                 View.MeasureSpec.makeMeasureSpec(pending.screenHeightPx, View.MeasureSpec.AT_MOST)
             )
-            val pillH = pv.measuredHeight.coerceAtLeast(1)
+            val pillH = pv.pillHeightPx.coerceAtLeast(1)
             centerY = ((pending.screenHeightPx - pillH) / 2f).roundToInt()
             topY = (28f * (pending.screenMinPx / 400f)).roundToInt()
+            val travelPx = if (hasPeek) (centerY - topY).coerceAtLeast(0) else 0
+            pv.setTravelPx(travelPx)
 
             val pillFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -240,7 +242,7 @@ object ModeOverlayManager {
                 windowAnimations = 0
                 if (hasPeek) {
                     gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                    y = centerY
+                    y = topY
                 } else {
                     gravity = when (config.pillPosition) {
                         ModeOverlayConfig.POS_CENTER -> Gravity.CENTER
@@ -263,7 +265,6 @@ object ModeOverlayManager {
             activePillView = pv
             activePillWm = pending.ringWm
             pillView = pv
-            pillParams = lp
         }
 
         ringView.playSequence(
@@ -273,18 +274,7 @@ object ModeOverlayManager {
             hasPill = pillView != null,
             seamlessFromHandoff = seamlessFromHandoff,
             onPillUpdate = { alphaVal, scaleVal, dockProgress ->
-                val pv = pillView ?: return@playSequence
-                val lp = pillParams ?: return@playSequence
-                pv.setVisualState(alphaVal, scaleVal)
-                if (hasPeek) {
-                    val targetY = (centerY + (topY - centerY) * dockProgress).roundToInt()
-                    if (lp.y != targetY) {
-                        lp.y = targetY
-                        try {
-                            pending.ringWm.updateViewLayout(pv, lp)
-                        } catch (_: Throwable) {}
-                    }
-                }
+                pillView?.setVisualState(alphaVal, scaleVal, dockProgress)
             },
             onEnd = { dismissNow() }
         )
@@ -400,8 +390,11 @@ private class ModePillView(
     private var fadeEnv: Float = 0f
     private var currentAlpha: Float = 0f
     private var currentScale: Float = 0.85f
+    private var currentDockProgress: Float = 0f
+    private var travelPx: Int = 0
     private var handoffBaseAlpha: Float = 1f
     private var handoffBaseScale: Float = 1f
+    private var handoffBaseDock: Float = 0f
 
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
@@ -411,6 +404,17 @@ private class ModePillView(
         while (textSize > 9f && measureText(modeName) > maxTextW) {
             textSize *= 0.9f
         }
+    }
+
+    private val pillWidthPx: Int = run {
+        val textW = textPaint.measureText(modeName)
+        (textW + padH * 2f).roundToInt().coerceIn(1, maxWidthPx)
+    }
+
+    val pillHeightPx: Int = run {
+        val fm = textPaint.fontMetrics
+        val textH = fm.descent - fm.ascent
+        (textH + padV * 2f).roundToInt().coerceAtLeast(1)
     }
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -425,50 +429,60 @@ private class ModePillView(
         alpha = 1f
     }
 
-    fun setVisualState(alphaVal: Float, scaleVal: Float) {
-        currentAlpha = alphaVal.coerceIn(0f, 1f)
+    fun setTravelPx(px: Int) {
+        travelPx = px.coerceAtLeast(0)
+        requestLayout()
+    }
+
+    fun setVisualState(alphaVal: Float, scaleVal: Float, dockProgress: Float) {
+        val nextAlpha = alphaVal.coerceIn(0f, 1f)
+        val nextDock = dockProgress.coerceIn(0f, 1f)
+        val changed = (nextAlpha != fadeEnv) || (scaleVal != currentScale) || (nextDock != currentDockProgress)
+        currentAlpha = nextAlpha
         currentScale = scaleVal
+        currentDockProgress = nextDock
         handoffBaseAlpha = currentAlpha
         handoffBaseScale = currentScale
-        scaleX = currentScale
-        scaleY = currentScale
-        if (fadeEnv != currentAlpha) {
-            fadeEnv = currentAlpha
-            invalidate()
-        }
+        handoffBaseDock = currentDockProgress
+        fadeEnv = currentAlpha
+        if (changed) invalidate()
     }
 
     fun setHandoffFade(factor: Float) {
         val f = factor.coerceIn(0f, 1f)
         val nextAlpha = handoffBaseAlpha * f
         val nextScale = handoffBaseScale * (0.90f + 0.10f * f)
-        scaleX = nextScale
-        scaleY = nextScale
-        if (fadeEnv != nextAlpha) {
+        if (fadeEnv != nextAlpha || currentScale != nextScale) {
             fadeEnv = nextAlpha
+            currentScale = nextScale
+            currentDockProgress = handoffBaseDock
             invalidate()
         }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val fm = textPaint.fontMetrics
-        val textH = fm.descent - fm.ascent
-        val textW = textPaint.measureText(modeName)
-        val w = (textW + padH * 2f).roundToInt().coerceIn(1, maxWidthPx)
-        val h = (textH + padV * 2f).roundToInt().coerceAtLeast(1)
-        setMeasuredDimension(w, h)
+        setMeasuredDimension(pillWidthPx, pillHeightPx + travelPx)
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val w = width.toFloat()
-        val h = height.toFloat()
+        val w = pillWidthPx.toFloat()
+        val h = pillHeightPx.toFloat()
         if (w <= 0f || h <= 0f) return
 
         canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
 
         val effBgAlpha = (bgAlphaInt * fadeEnv).roundToInt().coerceIn(0, 255)
         val effTextAlpha = (255f * fadeEnv).roundToInt().coerceIn(0, 255)
+        if (effBgAlpha <= 0 && effTextAlpha <= 0) return
+
+        val yOffset = travelPx * (1f - currentDockProgress)
+        val cx = w / 2f
+        val cy = yOffset + h / 2f
+
+        // Scale vector geometry in Canvas before software rasterization -> crisp text at any scale
+        canvas.save()
+        canvas.scale(currentScale, currentScale, cx, cy)
 
         bgPaint.color = Color.argb(
             effBgAlpha,
@@ -476,7 +490,7 @@ private class ModePillView(
             Color.green(modeColorOpaque),
             Color.blue(modeColorOpaque)
         )
-        pillRect.set(0f, 0f, w, h)
+        pillRect.set(0f, yOffset, w, yOffset + h)
         canvas.drawRoundRect(pillRect, h / 2f, h / 2f, bgPaint)
 
         textPaint.color = Color.argb(
@@ -486,8 +500,10 @@ private class ModePillView(
             Color.blue(contrastTextColor)
         )
         val fm = textPaint.fontMetrics
-        val baseline = h / 2f - (fm.ascent + fm.descent) / 2f
-        canvas.drawText(modeName, w / 2f, baseline, textPaint)
+        val baseline = cy - (fm.ascent + fm.descent) / 2f
+        canvas.drawText(modeName, cx, baseline, textPaint)
+
+        canvas.restore()
     }
 }
 
@@ -604,7 +620,9 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
     private val pointerLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
     }
+    private val pointerPath = Path()
     private val arcRect = RectF()
     private val cardRect = RectF()
     private val barRect = RectF()
@@ -774,7 +792,13 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         val maxAlpha = config.intensityPct / 100f
 
         val effElapsed = if (inHandoff) handoffFrozenElapsedMs else elapsedMs
-        val t = (effElapsed / totalDurMs).coerceIn(0f, 1f)
+        // Continuous ring phase: during peek, cycle smoothly at ~1000ms rhythm so ring never stalls or flickers
+        val ringCycleMs = config.durationMs.toFloat().coerceIn(450f, 2500f)
+        val ringT = if (hasPeek) {
+            ((effElapsed % ringCycleMs) / ringCycleMs).coerceIn(0f, 1f)
+        } else {
+            (effElapsed / totalDurMs).coerceIn(0f, 1f)
+        }
 
         val env = if (inHandoff) {
             1f
@@ -785,19 +809,19 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
             } else 1f
             min(inEnv, outEnv)
         } else {
-            val inEnv = if (seamlessFromHandoff) 1f else if (t < 0.14f) t / 0.14f else 1f
-            val outEnv = if (t > 0.72f) ((1f - (t - 0.72f) / 0.28f).coerceIn(0f, 1f)).pow(1.25f) else 1f
+            val inEnv = if (seamlessFromHandoff) 1f else if (ringT < 0.14f) ringT / 0.14f else 1f
+            val outEnv = if (ringT > 0.72f) ((1f - (ringT - 0.72f) / 0.28f).coerceIn(0f, 1f)).pow(1.25f) else 1f
             min(inEnv, outEnv)
         }
         val a = env * maxAlpha
 
         val speed = config.speedPct / 100f
         when (config.style) {
-            ModeOverlayConfig.STYLE_BREATHING -> drawBreathing(canvas, cx, cy, r, t * speed, thickPct, a)
-            ModeOverlayConfig.STYLE_ORBITAL -> drawOrbital(canvas, cx, cy, r, (t * speed).coerceAtMost(1f), thickPct, a)
-            ModeOverlayConfig.STYLE_DUALWAVE -> drawDualWave(canvas, cx, cy, r, (t * speed).coerceAtMost(1f), thickPct, maxAlpha, a)
-            ModeOverlayConfig.STYLE_TWINARC -> drawTwinArc(canvas, cx, cy, r, t * speed, thickPct, a)
-            else -> drawBreathing(canvas, cx, cy, r, t * speed, thickPct, a)
+            ModeOverlayConfig.STYLE_BREATHING -> drawBreathing(canvas, cx, cy, r, ringT * speed, thickPct, a)
+            ModeOverlayConfig.STYLE_ORBITAL -> drawOrbital(canvas, cx, cy, r, (ringT * speed).coerceAtMost(1f), thickPct, a)
+            ModeOverlayConfig.STYLE_DUALWAVE -> drawDualWave(canvas, cx, cy, r, (ringT * speed).coerceAtMost(1f), thickPct, maxAlpha * env, a)
+            ModeOverlayConfig.STYLE_TWINARC -> drawTwinArc(canvas, cx, cy, r, ringT * speed, thickPct, a)
+            else -> drawBreathing(canvas, cx, cy, r, ringT * speed, thickPct, a)
         }
 
         if (hasPeek) {
@@ -826,7 +850,7 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         if (globalEnv <= 0.01f) return
 
         val scale = r / 200f
-        val peekCenterY = if (hasPill) cy + 12f * scale else cy
+        val peekCenterY = cy
 
         // Determine active step(s) and pointer interpolation
         var activeIdx = -1
@@ -840,8 +864,8 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         }
         if (activeIdx == -1) return
 
-        // Pointer geometry: connect from card right edge to watch perimeter edge
-        val pointerCardRight = cx + r * 0.34f
+        // Pointer geometry: connect from action text right edge to watch perimeter edge
+        val pointerCardRight = cx + r * 0.54f
         val edgeRadius = r * 0.93f
 
         drawLinkedPointer(
@@ -966,20 +990,41 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         val targetY = (cy + sin(rad) * edgeRadius).toFloat()
 
         val startX = pointerStartX
-        val startY = peekCenterY + (targetY - peekCenterY) * 0.22f
+        val startY = peekCenterY + (targetY - peekCenterY) * 0.18f
+        val elbowX = startX + (targetX - startX) * 0.62f
+        val elbowY = targetY
 
-        val endX = startX + (targetX - startX) * lineProgress
-        val endY = startY + (targetY - startY) * lineProgress
+        val d1 = hypot(elbowX - startX, elbowY - startY)
+        val d2 = abs(targetX - elbowX)
+        val totalLen = (d1 + d2).coerceAtLeast(1f)
+        val drawn = totalLen * lineProgress
+
+        val endX: Float
+        val endY: Float
+        pointerPath.reset()
+        pointerPath.moveTo(startX, startY)
+        if (drawn <= d1 || d2 <= 0.5f) {
+            val u1 = (drawn / d1.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            endX = startX + (elbowX - startX) * u1
+            endY = startY + (elbowY - startY) * u1
+            pointerPath.lineTo(endX, endY)
+        } else {
+            val u2 = ((drawn - d1) / d2).coerceIn(0f, 1f)
+            endX = elbowX + (targetX - elbowX) * u2
+            endY = targetY
+            pointerPath.lineTo(elbowX, elbowY)
+            pointerPath.lineTo(endX, endY)
+        }
 
         // Subtle dark outer halo on pointer line for contrast
         pointerLinePaint.strokeWidth = 3.2f * scale
         pointerLinePaint.color = withAlpha(Color.BLACK, effAlpha * 0.45f)
-        canvas.drawLine(startX, startY, endX, endY, pointerLinePaint)
+        canvas.drawPath(pointerPath, pointerLinePaint)
 
         // Mode-colored crisp pointer line
         pointerLinePaint.strokeWidth = 1.8f * scale
         pointerLinePaint.color = withAlpha(modeColor, effAlpha * 0.92f)
-        canvas.drawLine(startX, startY, endX, endY, pointerLinePaint)
+        canvas.drawPath(pointerPath, pointerLinePaint)
 
         // Glowing tip dot at watch edge
         val glowR = 8.5f * scale
@@ -1012,40 +1057,40 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         globalEnv: Float
     ) {
         val n = step.actions.size
-        val rowH = 24f * scale
-        val padH = 10f * scale
-        val padV = 8f * scale
-        val cardLeft = cx - r * 0.62f
-        val cardRight = cx + r * 0.32f
-        val cardW = cardRight - cardLeft
-        val cardH = n * rowH + padV * 2f
-        val cardTop = peekCenterY - cardH / 2f
+        val rowH = 28f * scale
+        val contentLeft = cx - r * 0.78f
+        val contentRight = cx + r * 0.50f
+        val contentW = contentRight - contentLeft
+        val totalH = n * rowH
+        val contentTop = peekCenterY - totalH / 2f
 
-        val cardFadeIn = easeOutCubic((localMs / 150f).coerceIn(0f, 1f))
         val exitTotalSpan = (n - 1) * ROW_EXIT_DELAY_MS + ROW_EXIT_DUR_MS
         val exitStartBase = if (isLast) Float.MAX_VALUE else max(180f, stepDurMs - exitTotalSpan)
-        val cardFadeOut = if (!isLast && localMs > exitStartBase) {
-            1f - ((localMs - exitStartBase) / exitTotalSpan).coerceIn(0f, 1f)
-        } else 1f
 
-        val cardEnv = min(cardFadeIn, cardFadeOut) * globalEnv
-        if (cardEnv <= 0.01f) return
+        // Soft edge-free radial scrim behind text (no box, no border)
+        val scrimAlpha = easeOutCubic((localMs / 150f).coerceIn(0f, 1f)) *
+            (if (!isLast && localMs > exitStartBase) 1f - ((localMs - exitStartBase) / exitTotalSpan).coerceIn(0f, 1f) else 1f) *
+            globalEnv
+        if (scrimAlpha <= 0.01f) return
+        val scrimR = max(contentW * 0.65f, totalH * 0.95f)
+        fillPaint.shader = RadialGradient(
+            cx - r * 0.10f, peekCenterY, scrimR,
+            intArrayOf(
+                withAlpha(Color.rgb(6, 8, 12), scrimAlpha * 0.68f),
+                withAlpha(Color.rgb(6, 8, 12), scrimAlpha * 0.38f),
+                withAlpha(Color.rgb(6, 8, 12), 0f)
+            ),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx - r * 0.10f, peekCenterY, scrimR, fillPaint)
+        fillPaint.shader = null
 
-        // Card backdrop
-        val cornerR = 12f * scale
-        cardRect.set(cardLeft, cardTop, cardRight, cardTop + cardH)
-        cardBgPaint.color = withAlpha(Color.rgb(12, 15, 22), cardEnv * 0.78f)
-        canvas.drawRoundRect(cardRect, cornerR, cornerR, cardBgPaint)
-
-        cardBorderPaint.strokeWidth = 1.2f * scale
-        cardBorderPaint.color = withAlpha(modeColor, cardEnv * 0.45f)
-        canvas.drawRoundRect(cardRect, cornerR, cornerR, cardBorderPaint)
-
-        // Staggered rows
+        // Staggered rows across full width
         val iconSlotW = 24f * scale
-        val textStartX = cardLeft + padH + iconSlotW + 6f * scale
-        val availTextW = (cardW - padH * 2f - iconSlotW - 6f * scale).coerceAtLeast(24f)
-        labelPaint.textSize = 12.2f * scale
+        val textStartX = contentLeft + iconSlotW + 8f * scale
+        val availTextW = (contentW - iconSlotW - 8f * scale).coerceAtLeast(36f)
+        labelPaint.textSize = 13.8f * scale
         val fm = labelPaint.fontMetrics
         val textOffsetY = -(fm.ascent + fm.descent) / 2f
 
@@ -1067,11 +1112,11 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
             val slideY = (1f - enterEased) * (8f * scale) - exitEased * (6f * scale)
             val rowScale = (0.94f + 0.06f * enterEased) * (1f - 0.05f * exitEased)
 
-            val rowCy = cardTop + padV + rowH * (j + 0.5f) + slideY
-            val iconCx = cardLeft + padH + iconSlotW / 2f
+            val rowCy = contentTop + rowH * (j + 0.5f) + slideY
+            val iconCx = contentLeft + iconSlotW / 2f
 
             canvas.save()
-            canvas.scale(rowScale, rowScale, cardLeft + cardW / 2f, rowCy)
+            canvas.scale(rowScale, rowScale, contentLeft + contentW / 2f, rowCy)
 
             drawGestureIcon(
                 canvas = canvas,
@@ -1083,6 +1128,7 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
             )
 
             labelPaint.color = withAlpha(Color.WHITE, rowAlpha)
+            labelPaint.setShadowLayer(4f * scale, 0f, 1f * scale, withAlpha(Color.BLACK, rowAlpha * 0.85f))
             val ellipsized = TextUtils.ellipsize(
                 step.actions[j].label,
                 labelPaint,
@@ -1090,6 +1136,7 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
                 TextUtils.TruncateAt.END
             ).toString()
             canvas.drawText(ellipsized, textStartX, rowCy + textOffsetY, labelPaint)
+            labelPaint.clearShadowLayer()
 
             canvas.restore()
         }
@@ -1118,40 +1165,43 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         val badgeScale = (0.90f + 0.10f * enterU) * (1f - 0.06f * exitU)
         val action = step.actions.firstOrNull() ?: return
 
-        val cardW = r * 1.12f
-        val iconSize = (24f * scale).roundToInt().coerceAtLeast(12)
-        val padV = 10f * scale
-        val padH = 14f * scale
-        val textH = 16f * scale
-        val gap = 6f * scale
-        val cardH = padV * 2f + iconSize + gap + textH
-
-        val left = cx - cardW / 2f
-        val top = peekCenterY - cardH / 2f
+        val iconSize = (28f * scale).roundToInt().coerceAtLeast(14)
+        val textH = 18f * scale
+        val gap = 8f * scale
+        val totalH = iconSize + gap + textH
+        val top = peekCenterY - totalH / 2f
 
         canvas.save()
         canvas.scale(badgeScale, badgeScale, cx, peekCenterY)
 
-        cardRect.set(left, top, left + cardW, top + cardH)
-        cardBgPaint.color = withAlpha(Color.rgb(12, 15, 22), env * 0.80f)
-        canvas.drawRoundRect(cardRect, 14f * scale, 14f * scale, cardBgPaint)
-
-        cardBorderPaint.strokeWidth = 1.2f * scale
-        cardBorderPaint.color = withAlpha(modeColor, env * 0.45f)
-        canvas.drawRoundRect(cardRect, 14f * scale, 14f * scale, cardBorderPaint)
+        // Soft radial scrim, no box or border
+        val scrimR = r * 0.62f
+        fillPaint.shader = RadialGradient(
+            cx, peekCenterY, scrimR,
+            intArrayOf(
+                withAlpha(Color.rgb(6, 8, 12), env * 0.68f),
+                withAlpha(Color.rgb(6, 8, 12), env * 0.35f),
+                withAlpha(Color.rgb(6, 8, 12), 0f)
+            ),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, peekCenterY, scrimR, fillPaint)
+        fillPaint.shader = null
 
         val d = wristDrawable
         if (d != null) {
             val iLeft = (cx - iconSize / 2f).roundToInt()
-            val iTop = (top + padV).roundToInt()
+            val iTop = top.roundToInt()
             d.setBounds(iLeft, iTop, iLeft + iconSize, iTop + iconSize)
             d.alpha = (env * 255f).roundToInt().coerceIn(0, 255)
             d.draw(canvas)
         }
 
-        labelPaint.textSize = 12.5f * scale
+        labelPaint.textSize = 13.8f * scale
         labelPaint.color = withAlpha(Color.WHITE, env)
-        val availW = (cardW - padH * 2f).coerceAtLeast(24f)
+        labelPaint.setShadowLayer(4f * scale, 0f, 1f * scale, withAlpha(Color.BLACK, env * 0.85f))
+        val availW = (r * 1.48f).coerceAtLeast(48f)
         val ellipsized = TextUtils.ellipsize(
             action.label,
             labelPaint,
@@ -1160,9 +1210,10 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         ).toString()
         val textW = labelPaint.measureText(ellipsized)
         val fm = labelPaint.fontMetrics
-        val textCy = top + padV + iconSize + gap + textH / 2f
+        val textCy = top + iconSize + gap + textH / 2f
         val baseline = textCy - (fm.ascent + fm.descent) / 2f
         canvas.drawText(ellipsized, cx - textW / 2f, baseline, labelPaint)
+        labelPaint.clearShadowLayer()
 
         canvas.restore()
     }

@@ -36,7 +36,7 @@ data class WatchOverlayConfig(
     val pillSizePct: Int = 100,
     val pillAlphaPct: Int = 100,
     val showActionPeek: Boolean = true,
-    val peekPerButtonMs: Int = 1000
+    val peekPerButtonMs: Int = 1300
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("style", style)
@@ -66,7 +66,7 @@ data class WatchOverlayConfig(
                 pillSizePct = obj.optInt("pillSizePct", 100).coerceIn(50, 300),
                 pillAlphaPct = obj.optInt("pillAlphaPct", 100).coerceIn(20, 100),
                 showActionPeek = obj.optBoolean("showActionPeek", true),
-                peekPerButtonMs = obj.optInt("peekPerButtonMs", 1000).coerceIn(500, 2000)
+                peekPerButtonMs = obj.optInt("peekPerButtonMs", 1300).coerceIn(500, 2000)
             )
         }
     }
