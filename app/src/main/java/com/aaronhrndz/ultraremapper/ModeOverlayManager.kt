@@ -39,7 +39,8 @@ object ModeOverlayManager {
         val config: ModeOverlayConfig,
         val steps: List<PeekStep>,
         val screenMinPx: Float,
-        val screenHeightPx: Int
+        val screenHeightPx: Int,
+        val isInverted: Boolean
     )
 
     fun show(context: Context, mode: ButtonMode, config: ModeOverlayConfig = ModeStore.getOverlayConfig(context)) {
@@ -58,7 +59,8 @@ object ModeOverlayManager {
                 val dm = winCtx.resources.displayMetrics
                 val screenMinPx = min(dm.widthPixels, dm.heightPixels).toFloat()
                 val screenHeightPx = dm.heightPixels
-                val steps = if (config.showActionPeek) buildPeekSteps(appCtx, mode) else emptyList()
+                val isInverted = isDisplayInverted(winCtx, primaryWm)
+                val steps = if (config.showActionPeek) buildPeekSteps(appCtx, mode, isInverted) else emptyList()
 
                 val existingRing = activeRingView
                 val existingRingWm = activeRingWm
@@ -80,7 +82,8 @@ object ModeOverlayManager {
                         config = config,
                         steps = steps,
                         screenMinPx = screenMinPx,
-                        screenHeightPx = screenHeightPx
+                        screenHeightPx = screenHeightPx,
+                        isInverted = isInverted
                     )
                     existingRing.startHandoff(
                         targetColorArgb = mode.colorArgb,
@@ -173,7 +176,8 @@ object ModeOverlayManager {
                     config = config,
                     steps = steps,
                     screenMinPx = screenMinPx,
-                    screenHeightPx = screenHeightPx
+                    screenHeightPx = screenHeightPx,
+                    isInverted = isInverted
                 )
                 startModeOnRing(ringView = ringView, pending = initial, seamlessFromHandoff = false)
             } catch (_: Throwable) {
@@ -279,6 +283,7 @@ object ModeOverlayManager {
             steps = pending.steps,
             hasPill = pillView != null,
             seamlessFromHandoff = seamlessFromHandoff,
+            isInverted = pending.isInverted,
             onPillUpdate = { alphaVal, scaleVal, dockProgress ->
                 pillView?.setVisualState(alphaVal, scaleVal, dockProgress)
             },
@@ -286,13 +291,37 @@ object ModeOverlayManager {
         )
     }
 
-    private fun buildPeekSteps(context: Context, mode: ButtonMode): List<PeekStep> {
-        val groups = listOf(
-            -30f to listOf("top_double", "top_long"),
-            0f to listOf("single", "double", "long"),
-            30f to listOf("bottom_single", "bottom_double_tap", "bottom_triple_tap", "bottom_long"),
-            null to listOf("toctoc")
-        )
+    private fun isDisplayInverted(context: Context, wm: WindowManager): Boolean {
+        return try {
+            val rot = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                context.display?.rotation
+            } else {
+                @Suppress("DEPRECATION")
+                wm.defaultDisplay?.rotation
+            }
+            rot == android.view.Surface.ROTATION_180
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun buildPeekSteps(context: Context, mode: ButtonMode, isInverted: Boolean): List<PeekStep> {
+        val groups = if (isInverted) {
+            // 180-deg inverted watch (buttons on left): physical bottom is top-left (210°), center is 180°, physical top is bottom-left (150°)
+            listOf(
+                210f to listOf("bottom_single", "bottom_double_tap", "bottom_triple_tap", "bottom_long"),
+                180f to listOf("single", "double", "long"),
+                150f to listOf("top_double", "top_long"),
+                null to listOf("toctoc")
+            )
+        } else {
+            listOf(
+                -30f to listOf("top_double", "top_long"),
+                0f to listOf("single", "double", "long"),
+                30f to listOf("bottom_single", "bottom_double_tap", "bottom_triple_tap", "bottom_long"),
+                null to listOf("toctoc")
+            )
+        }
         val result = ArrayList<PeekStep>(4)
         for ((angleDeg, gestures) in groups) {
             val actions = ArrayList<PeekAction>(gestures.size)
@@ -538,6 +567,7 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
     private var steps: List<PeekStep> = emptyList()
     private var hasPill: Boolean = true
     private var seamlessFromHandoff: Boolean = false
+    private var isInverted: Boolean = false
 
     private var progress: Float = 1f
     private var elapsedMs: Float = 0f
@@ -663,6 +693,7 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         steps: List<PeekStep>,
         hasPill: Boolean,
         seamlessFromHandoff: Boolean,
+        isInverted: Boolean = false,
         onPillUpdate: ((alpha: Float, scale: Float, dockProgress: Float) -> Unit)? = null,
         onEnd: (() -> Unit)? = null
     ) {
@@ -672,6 +703,7 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         this.steps = steps
         this.hasPill = hasPill
         this.seamlessFromHandoff = seamlessFromHandoff
+        this.isInverted = isInverted
         this.onPillUpdateCallback = onPillUpdate
         this.onEndCallback = onEnd
 
@@ -883,9 +915,8 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         }
         if (activeIdx == -1) return
 
-        // Measure actual text width of this step so the pointer starts right beside the actions
-        val contentLeft = cx - r * 0.78f
-        val maxContentRight = cx + r * 0.42f
+        val contentLeft = if (isInverted) cx - r * 0.36f else cx - r * 0.78f
+        val maxContentRight = if (isInverted) cx + r * 0.78f else cx + r * 0.42f
         val iconSlotW = 38f * scale
         val iconGap = 12f * scale
         val textStartX = contentLeft + iconSlotW + iconGap
@@ -898,8 +929,11 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
             val ell = TextUtils.ellipsize(act.label, labelPaint, maxAvailTextW, TextUtils.TruncateAt.END).toString()
             maxRowTextW = max(maxRowTextW, labelPaint.measureText(ell))
         }
-        val pointerStartX = (textStartX + maxRowTextW + 14f * scale)
-            .coerceIn(cx - r * 0.08f, cx + r * 0.46f)
+        val pointerStartX = if (isInverted) {
+            contentLeft - 14f * scale
+        } else {
+            (textStartX + maxRowTextW + 14f * scale).coerceIn(cx - r * 0.08f, cx + r * 0.46f)
+        }
         val edgeRadius = r * 0.93f
 
         drawLinkedPointer(
@@ -1038,7 +1072,8 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
             val cornerR = min(9f * scale, min(d1 * 0.25f, d2 * 0.25f))
             val p1x = elbowX - (dx / d1) * cornerR
             val p1y = elbowY - (dy / d1) * cornerR
-            val p2x = elbowX + cornerR
+            val dirX2 = if (targetX >= elbowX) 1f else -1f
+            val p2x = elbowX + dirX2 * cornerR
             pointerPath.lineTo(p1x, p1y)
             pointerPath.quadTo(elbowX, elbowY, p2x, elbowY)
         }
@@ -1079,8 +1114,8 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
     ) {
         val n = step.actions.size
         val rowH = if (n <= 3) 48f * scale else 42f * scale
-        val contentLeft = cx - r * 0.78f
-        val contentRight = cx + r * 0.42f
+        val contentLeft = if (isInverted) cx - r * 0.36f else cx - r * 0.78f
+        val contentRight = if (isInverted) cx + r * 0.78f else cx + r * 0.42f
         val contentW = contentRight - contentLeft
         val totalH = n * rowH
         val contentTop = peekCenterY - totalH / 2f
