@@ -324,4 +324,6 @@
     <string name="ha_reconfirm_desc">Demande de répéter le geste dans un délai de 2,5 secondes</string>
     <string name="ha_phone_only_title">Envoyer uniquement depuis le téléphone</string>
     <string name="ha_phone_only_desc">Par défaut la montre l\'envoie (téléphone en secours)</string>
+    <string name="anim_action_peek_toggle">Aperçu des actions</string>
+    <string name="anim_peek_per_button_label">Temps par bouton</string>
 </resources>

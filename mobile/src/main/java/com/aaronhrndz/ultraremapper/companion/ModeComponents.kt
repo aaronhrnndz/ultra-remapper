@@ -3,9 +3,12 @@ package com.aaronhrndz.ultraremapper.companion
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.*
+import android.text.TextPaint
+import android.text.TextUtils
 import android.view.MotionEvent
 import android.view.View
 import android.view.animation.LinearInterpolator
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,8 +65,28 @@ fun MobileAnimationEditorScreen(
 
     val previewModes = remember(modes) {
         if (modes.isNotEmpty()) modes else listOf(
-            WatchButtonMode("m1", "Mode 1", 0xFFFF5500.toInt(), emptyMap()),
-            WatchButtonMode("m2", "Music", 0xFF00E676.toInt(), emptyMap())
+            WatchButtonMode(
+                "m1",
+                "Mode 1",
+                0xFFFF5500.toInt(),
+                mapOf(
+                    "top_double" to "flashlight",
+                    "single" to "play_pause",
+                    "double" to "next",
+                    "bottom_single" to "recents"
+                )
+            ),
+            WatchButtonMode(
+                "m2",
+                "Music",
+                0xFF00E676.toInt(),
+                mapOf(
+                    "single" to "play_pause",
+                    "double" to "next",
+                    "long" to "vol_up",
+                    "toctoc" to "dnd_toggle"
+                )
+            )
         )
     }
     val activePreviewMode = previewModes[previewIdx % previewModes.size]
@@ -150,6 +173,7 @@ fun MobileAnimationEditorScreen(
                                     modeName = activePreviewMode.name,
                                     modeColor = activePreviewMode.colorArgb,
                                     config = cfg,
+                                    mappings = activePreviewMode.mappings,
                                     trigger = previewTrigger
                                 )
                             },
@@ -351,6 +375,51 @@ fun MobileAnimationEditorScreen(
                             value = cfg.pillAlphaPct.toFloat(),
                             valueRange = 20f..100f,
                             onValueChange = { cfg = cfg.copy(pillAlphaPct = (it / 5f).roundToInt() * 5) },
+                            onValueChangeFinished = { updateCfg(cfg) }
+                        )
+                    }
+                }
+            }
+
+            // Action Peek Controls
+            item(key = "peek_controls") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(palette.cardBg)
+                        .border(1.dp, palette.border, RoundedCornerShape(18.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = stringResource(R.string.anim_action_peek_toggle),
+                            color = palette.textPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                        Switch(
+                            checked = cfg.showActionPeek,
+                            onCheckedChange = { updateCfg(cfg.copy(showActionPeek = it)) },
+                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = UltraOrange)
+                        )
+                    }
+
+                    if (cfg.showActionPeek) {
+                        SliderParamRow(
+                            label = stringResource(R.string.anim_peek_per_button_label),
+                            valueText = "${cfg.peekPerButtonMs} ms",
+                            value = cfg.peekPerButtonMs.toFloat(),
+                            valueRange = 500f..2000f,
+                            onValueChange = {
+                                val snapped = ((it / 100f).roundToInt() * 100).coerceIn(500, 2000)
+                                cfg = cfg.copy(peekPerButtonMs = snapped)
+                            },
                             onValueChangeFinished = { updateCfg(cfg) }
                         )
                     }
@@ -616,9 +685,14 @@ private class MobileRgbWheelView(
  * Canvas renderer mirroring Watch's ModeOverlayCanvasView inside Mobile's live circular preview.
  */
 private class MobileWatchPreviewCanvasView(context: Context) : View(context) {
+    private data class PeekActionItem(val gestureType: String, val label: String)
+    private data class PeekStep(val angleDeg: Float?, val isTocToc: Boolean, val actions: List<PeekActionItem>)
+
     private var modeName = ""
     private var modeColor = 0xFFFF5500.toInt()
     private var cfg = WatchOverlayConfig()
+    private var peekSteps: List<PeekStep> = emptyList()
+    private var totalDurationMs = 1000L
     private var lastTrigger = -1
     private var progress = 1f
     private var animator: ValueAnimator? = null
@@ -638,25 +712,88 @@ private class MobileWatchPreviewCanvasView(context: Context) : View(context) {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
     }
     private val pillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val pillDotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pillTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.WHITE
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
+    private val peekCardPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val peekBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private val peekIconPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val peekTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+    }
+    private val pointerLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val pointerDotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val wristDrawable = ContextCompat.getDrawable(context, R.drawable.ic_wrist_gesture)?.mutate()
     private val arcRect = RectF()
     private val pillRect = RectF()
+    private val cardRect = RectF()
+    private val barRect = RectF()
     private val sweepMatrix = Matrix()
 
-    fun play(modeName: String, modeColor: Int, config: WatchOverlayConfig, trigger: Int) {
+    private fun buildPeekSteps(mappings: Map<String, String>): List<PeekStep> {
+        fun collect(keys: List<Pair<String, String>>): List<PeekActionItem> =
+            keys.mapNotNull { (key, gestureType) ->
+                val act = mappings[key]
+                if (act.isNullOrBlank() || act == "none") null
+                else PeekActionItem(gestureType, WatchActionCatalog.getActionLabel(context, act, emptyList()))
+            }
+
+        val steps = mutableListOf<PeekStep>()
+        collect(listOf("top_double" to "double", "top_long" to "long")).takeIf { it.isNotEmpty() }?.let {
+            steps.add(PeekStep(angleDeg = -30f, isTocToc = false, actions = it))
+        }
+        collect(listOf("single" to "single", "double" to "double", "long" to "long")).takeIf { it.isNotEmpty() }?.let {
+            steps.add(PeekStep(angleDeg = 0f, isTocToc = false, actions = it))
+        }
+        collect(
+            listOf(
+                "bottom_single" to "single",
+                "bottom_double_tap" to "double",
+                "bottom_triple_tap" to "triple",
+                "bottom_long" to "long"
+            )
+        ).takeIf { it.isNotEmpty() }?.let {
+            steps.add(PeekStep(angleDeg = 30f, isTocToc = false, actions = it))
+        }
+        collect(listOf("toctoc" to "toctoc")).takeIf { it.isNotEmpty() }?.let {
+            steps.add(PeekStep(angleDeg = null, isTocToc = true, actions = it))
+        }
+        return steps
+    }
+
+    fun play(
+        modeName: String,
+        modeColor: Int,
+        config: WatchOverlayConfig,
+        mappings: Map<String, String>,
+        trigger: Int
+    ) {
         if (trigger == lastTrigger) return
         lastTrigger = trigger
         this.modeName = modeName
         this.modeColor = modeColor
         this.cfg = config
+        this.peekSteps = if (config.showActionPeek) buildPeekSteps(mappings) else emptyList()
+
+        val hasPeek = config.showActionPeek && peekSteps.isNotEmpty()
+        totalDurationMs = if (hasPeek) {
+            val stepMs = config.peekPerButtonMs.toLong().coerceIn(500L, 2000L)
+            (220L + peekSteps.size * stepMs + 220L).coerceIn(600L, 12000L)
+        } else {
+            config.durationMs.toLong().coerceIn(350L, 2500L)
+        }
+
         animator?.cancel()
         progress = 0f
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = config.durationMs.toLong().coerceIn(350L, 2500L)
+            duration = totalDurationMs
             interpolator = LinearInterpolator()
             addUpdateListener {
                 progress = it.animatedValue as Float
@@ -679,6 +816,16 @@ private class MobileWatchPreviewCanvasView(context: Context) : View(context) {
             android.graphics.Color.blue(c)
         )
 
+    private fun easeOutCubic(x: Float): Float {
+        val c = x.coerceIn(0f, 1f)
+        return 1f - (1f - c).pow(3)
+    }
+
+    private fun easeInOutCubic(x: Float): Float {
+        val c = x.coerceIn(0f, 1f)
+        return if (c < 0.5f) 4f * c * c * c else 1f - (-2f * c + 2f).pow(3) / 2f
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (width <= 0 || height <= 0) return
@@ -695,9 +842,24 @@ private class MobileWatchPreviewCanvasView(context: Context) : View(context) {
         val t = progress
         if (t >= 1f) return
 
+        val hasPeek = cfg.showActionPeek && peekSteps.isNotEmpty()
+        val elapsedMs = t * totalDurationMs
+        val enterMs = 220f
+        val exitMs = 220f
+        val stepMs = cfg.peekPerButtonMs.toFloat().coerceIn(500f, 2000f)
+        val exitStartMs = (totalDurationMs - exitMs).coerceAtLeast(enterMs)
+
         val thickPct = cfg.thicknessPct / 100f
         val maxAlpha = cfg.intensityPct / 100f
-        val env = if (t < 0.18f) t / 0.18f else ((1f - (t - 0.18f) / 0.82f).coerceIn(0f, 1f)).pow(1.35f)
+        val env = if (hasPeek) {
+            when {
+                elapsedMs < 140f -> (elapsedMs / 140f).coerceIn(0f, 1f)
+                elapsedMs > exitStartMs -> ((totalDurationMs - elapsedMs) / exitMs).coerceIn(0f, 1f)
+                else -> 1f
+            }
+        } else {
+            if (t < 0.18f) t / 0.18f else ((1f - (t - 0.18f) / 0.82f).coerceIn(0f, 1f)).pow(1.35f)
+        }
         val a = env * maxAlpha
 
         when (cfg.style) {
@@ -783,36 +945,212 @@ private class MobileWatchPreviewCanvasView(context: Context) : View(context) {
             }
         }
 
+        val sBase = r / 200f
+
         if (cfg.showPill && modeName.isNotBlank()) {
-            val pillAlpha = when {
-                t < 0.08f -> t / 0.08f
-                t > 0.86f -> ((1f - (t - 0.86f) / 0.08f)).coerceIn(0f, 1f)
-                else -> 1f
+            val pillAlpha: Float
+            val pillScale: Float
+            val pillCy: Float
+            val s = (cfg.pillSizePct / 100f) * sBase
+            pillTextPaint.textSize = 15f * s
+            val padV = 8f * s
+            val basePillH = padV * 2f + pillTextPaint.textSize * 1.15f
+
+            if (hasPeek) {
+                val enterFrac = easeInOutCubic((elapsedMs / enterMs).coerceIn(0f, 1f))
+                pillAlpha = when {
+                    elapsedMs < 110f -> (elapsedMs / 110f).coerceIn(0f, 1f)
+                    elapsedMs > exitStartMs -> ((totalDurationMs - elapsedMs) / exitMs).coerceIn(0f, 1f)
+                    else -> 1f
+                }
+                pillScale = if (elapsedMs < enterMs) {
+                    val pop = easeOutCubic((elapsedMs / 100f).coerceIn(0f, 1f))
+                    val startS = 0.85f + 0.15f * pop
+                    startS + (0.78f - startS) * enterFrac
+                } else {
+                    0.78f
+                }
+                val topCy = (26f * sBase) + (basePillH * 0.78f) / 2f
+                pillCy = cy + (topCy - cy) * enterFrac
+            } else {
+                pillAlpha = when {
+                    t < 0.08f -> t / 0.08f
+                    t > 0.86f -> ((1f - (t - 0.86f) / 0.08f)).coerceIn(0f, 1f)
+                    else -> 1f
+                }
+                pillScale = 1f
+                pillCy = when (cfg.pillPosition) {
+                    "center" -> cy
+                    "bottom" -> height - (38f * sBase) - basePillH / 2f
+                    else -> (38f * sBase) + basePillH / 2f
+                }
             }
+
             if (pillAlpha > 0.01f) {
-                val s = (cfg.pillSizePct / 100f) * (r / 200f)
-                pillTextPaint.textSize = 15f * s
+                val effS = s * pillScale
+                pillTextPaint.textSize = 15f * effS
                 val lum = (0.299f * android.graphics.Color.red(modeColor) + 0.587f * android.graphics.Color.green(modeColor) + 0.114f * android.graphics.Color.blue(modeColor)) / 255f
                 val contrast = if (lum > 0.58f) android.graphics.Color.rgb(10, 13, 18) else android.graphics.Color.WHITE
                 pillTextPaint.color = withAlpha(contrast, pillAlpha)
                 val textW = pillTextPaint.measureText(modeName)
-                val padH = 18f * s
-                val padV = 8f * s
+                val padH = 18f * effS
+                val effPadV = 8f * effS
                 val pillW = padH * 2f + textW
-                val pillH = padV * 2f + pillTextPaint.textSize * 1.15f
-                val pillCy = when (cfg.pillPosition) {
-                    "center" -> cy
-                    "bottom" -> height - (38f * (r / 200f)) - pillH / 2f
-                    else -> (38f * (r / 200f)) + pillH / 2f
-                }
+                val pillH = effPadV * 2f + pillTextPaint.textSize * 1.15f
                 pillRect.set(cx - pillW / 2f, pillCy - pillH / 2f, cx + pillW / 2f, pillCy + pillH / 2f)
                 val bgAlpha = pillAlpha * (cfg.pillAlphaPct / 100f)
                 pillBgPaint.color = withAlpha(modeColor, bgAlpha)
-                pillBgPaint.setShadowLayer(18f * s, 0f, 0f, withAlpha(modeColor, bgAlpha * 0.85f))
+                pillBgPaint.setShadowLayer(18f * effS, 0f, 0f, withAlpha(modeColor, bgAlpha * 0.85f))
                 canvas.drawRoundRect(pillRect, pillH / 2f, pillH / 2f, pillBgPaint)
                 pillBgPaint.clearShadowLayer()
                 val fm = pillTextPaint.fontMetrics
                 canvas.drawText(modeName, pillRect.left + padH, pillCy - (fm.ascent + fm.descent) / 2f, pillTextPaint)
+            }
+        }
+
+        if (hasPeek && elapsedMs >= enterMs) {
+            val peekElapsed = elapsedMs - enterMs
+            val stepsTotalMs = peekSteps.size * stepMs
+            val stepIdx = (peekElapsed / stepMs).toInt().coerceIn(0, peekSteps.size - 1)
+            val step = peekSteps[stepIdx]
+            val localMs = (peekElapsed - stepIdx * stepMs).coerceIn(0f, stepMs)
+            val globalFade = if (elapsedMs > exitStartMs) ((totalDurationMs - elapsedMs) / exitMs).coerceIn(0f, 1f) else 1f
+
+            // Card / rows geometry
+            val rowH = 26f * sBase
+            val rowGap = 6f * sBase
+            val count = step.actions.size
+            val totalRowsH = count * rowH + (count - 1).coerceAtLeast(0) * rowGap
+            val cardW = r * 1.16f
+            val cardLeft = if (step.isTocToc) cx - cardW / 2f else cx - cardW * 0.62f
+            val cardRight = cardLeft + cardW
+            val centerOffsetY = cy + r * 0.10f
+            val startTopY = centerOffsetY - totalRowsH / 2f
+
+            // Pointer line & glowing tip dot for physical buttons
+            if (!step.isTocToc && step.angleDeg != null) {
+                val sweepWindow = min(180f, stepMs * 0.3f)
+                val prevAngle = if (stepIdx > 0) peekSteps[stepIdx - 1].angleDeg else null
+                val angleDeg = if (prevAngle != null && localMs < sweepWindow) {
+                    val f = easeInOutCubic(localMs / sweepWindow)
+                    prevAngle + (step.angleDeg - prevAngle) * f
+                } else {
+                    step.angleDeg
+                }
+                val lineFrac = if (stepIdx == 0 || prevAngle == null) {
+                    easeOutCubic((localMs / min(160f, stepMs * 0.25f)).coerceIn(0f, 1f))
+                } else {
+                    1f
+                }
+                val ptrAlpha = globalFade * if (stepIdx == peekSteps.size - 1 && peekElapsed > stepsTotalMs) 0f else 1f
+                if (ptrAlpha > 0.01f && lineFrac > 0.01f) {
+                    val rad = Math.toRadians(angleDeg.toDouble())
+                    val edgeR = r - 10f * sBase
+                    val endX = (cx + edgeR * cos(rad)).toFloat()
+                    val endY = (cy + edgeR * sin(rad)).toFloat()
+                    val startX = cardRight + 6f * sBase
+                    val startY = centerOffsetY
+                    val curX = startX + (endX - startX) * lineFrac
+                    val curY = startY + (endY - startY) * lineFrac
+
+                    pointerLinePaint.color = withAlpha(modeColor, ptrAlpha * 0.85f)
+                    pointerLinePaint.strokeWidth = 2.4f * sBase
+                    canvas.drawLine(startX, startY, curX, curY, pointerLinePaint)
+
+                    pointerDotPaint.color = withAlpha(modeColor, ptrAlpha)
+                    pointerDotPaint.setShadowLayer(10f * sBase, 0f, 0f, withAlpha(modeColor, ptrAlpha))
+                    canvas.drawCircle(curX, curY, 4.5f * sBase, pointerDotPaint)
+                    pointerDotPaint.clearShadowLayer()
+                    pointerDotPaint.color = withAlpha(android.graphics.Color.WHITE, ptrAlpha * 0.95f)
+                    canvas.drawCircle(curX, curY, 2.2f * sBase, pointerDotPaint)
+                }
+            }
+
+            // Staggered per-action rows
+            peekTextPaint.textSize = 12.5f * sBase
+            val fm = peekTextPaint.fontMetrics
+            val iconAreaW = 28f * sBase
+            val maxTextW = (cardW - iconAreaW - 22f * sBase).coerceAtLeast(20f)
+
+            step.actions.forEachIndexed { i, item ->
+                val enterDelay = i * 50f
+                val enterDur = 120f
+                val enterAlpha = ((localMs - enterDelay) / enterDur).coerceIn(0f, 1f)
+                val enterSlide = (1f - easeOutCubic(enterAlpha)) * (8f * sBase)
+
+                val exitDelay = (count - 1 - i) * 40f
+                val exitStart = (stepMs - 140f - exitDelay).coerceAtLeast(enterDelay + enterDur)
+                val exitAlpha = if (localMs > exitStart) {
+                    1f - ((localMs - exitStart) / 110f).coerceIn(0f, 1f)
+                } else 1f
+                val exitSlide = if (localMs > exitStart) {
+                    -((localMs - exitStart) / 110f).coerceIn(0f, 1f) * (5f * sBase)
+                } else 0f
+
+                val rowAlpha = enterAlpha * exitAlpha * globalFade
+                if (rowAlpha > 0.01f) {
+                    val rowTop = startTopY + i * (rowH + rowGap) + enterSlide + exitSlide
+                    val rowCy = rowTop + rowH / 2f
+                    cardRect.set(cardLeft, rowTop, cardRight, rowTop + rowH)
+
+                    peekCardPaint.color = withAlpha(android.graphics.Color.parseColor("#161B26"), rowAlpha * 0.88f)
+                    canvas.drawRoundRect(cardRect, rowH / 2f, rowH / 2f, peekCardPaint)
+                    peekBorderPaint.color = withAlpha(modeColor, rowAlpha * 0.45f)
+                    peekBorderPaint.strokeWidth = 1.2f * sBase
+                    canvas.drawRoundRect(cardRect, rowH / 2f, rowH / 2f, peekBorderPaint)
+
+                    // Gesture icon
+                    val iconCx = cardLeft + 18f * sBase
+                    peekIconPaint.color = withAlpha(modeColor, rowAlpha)
+                    when (item.gestureType) {
+                        "single" -> {
+                            canvas.drawCircle(iconCx, rowCy, 3.2f * sBase, peekIconPaint)
+                        }
+                        "double" -> {
+                            val d = 4.2f * sBase
+                            canvas.drawCircle(iconCx - d, rowCy, 2.7f * sBase, peekIconPaint)
+                            canvas.drawCircle(iconCx + d, rowCy, 2.7f * sBase, peekIconPaint)
+                        }
+                        "triple" -> {
+                            val d = 6.2f * sBase
+                            canvas.drawCircle(iconCx - d, rowCy, 2.3f * sBase, peekIconPaint)
+                            canvas.drawCircle(iconCx, rowCy, 2.3f * sBase, peekIconPaint)
+                            canvas.drawCircle(iconCx + d, rowCy, 2.3f * sBase, peekIconPaint)
+                        }
+                        "long" -> {
+                            val bw = 11f * sBase
+                            val bh = 4.2f * sBase
+                            barRect.set(iconCx - bw / 2f, rowCy - bh / 2f, iconCx + bw / 2f, rowCy + bh / 2f)
+                            canvas.drawRoundRect(barRect, bh / 2f, bh / 2f, peekIconPaint)
+                        }
+                        "toctoc" -> {
+                            wristDrawable?.let { d ->
+                                val half = (8.5f * sBase).roundToInt()
+                                d.setBounds(
+                                    (iconCx - half).roundToInt(),
+                                    (rowCy - half).roundToInt(),
+                                    (iconCx + half).roundToInt(),
+                                    (rowCy + half).roundToInt()
+                                )
+                                d.setTint(withAlpha(modeColor, rowAlpha))
+                                d.alpha = (rowAlpha * 255f).roundToInt().coerceIn(0, 255)
+                                d.draw(canvas)
+                            }
+                        }
+                    }
+
+                    // Ellipsized action label
+                    peekTextPaint.color = withAlpha(android.graphics.Color.WHITE, rowAlpha)
+                    val ellipsized = TextUtils.ellipsize(item.label, peekTextPaint, maxTextW, TextUtils.TruncateAt.END)
+                    canvas.drawText(
+                        ellipsized,
+                        0,
+                        ellipsized.length,
+                        cardLeft + iconAreaW + 6f * sBase,
+                        rowCy - (fm.ascent + fm.descent) / 2f,
+                        peekTextPaint
+                    )
+                }
             }
         }
     }

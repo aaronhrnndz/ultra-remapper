@@ -22,7 +22,9 @@ data class ModeOverlayConfig(
     val showPill: Boolean = true,
     val pillPosition: String = POS_TOP,
     val pillSizePct: Int = 100,
-    val pillAlphaPct: Int = 100
+    val pillAlphaPct: Int = 100,
+    val showActionPeek: Boolean = true,
+    val peekPerButtonMs: Int = 1000
 ) {
     companion object {
         const val STYLE_BREATHING = "breathing"
@@ -50,7 +52,9 @@ data class ModeOverlayConfig(
                 showPill = obj.optBoolean("showPill", true),
                 pillPosition = pos,
                 pillSizePct = obj.optInt("pillSizePct", 100).coerceIn(50, 300),
-                pillAlphaPct = obj.optInt("pillAlphaPct", 100).coerceIn(20, 100)
+                pillAlphaPct = obj.optInt("pillAlphaPct", 100).coerceIn(20, 100),
+                showActionPeek = obj.optBoolean("showActionPeek", true),
+                peekPerButtonMs = obj.optInt("peekPerButtonMs", 1000).coerceIn(500, 2000)
             )
         }
     }
@@ -65,6 +69,8 @@ data class ModeOverlayConfig(
         put("pillPosition", pillPosition)
         put("pillSizePct", pillSizePct)
         put("pillAlphaPct", pillAlphaPct)
+        put("showActionPeek", showActionPeek)
+        put("peekPerButtonMs", peekPerButtonMs)
     }
 }
 

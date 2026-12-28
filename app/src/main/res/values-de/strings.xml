@@ -320,4 +320,6 @@ Uhr-Einstellungen › Apps › Standard-Apps › Digitaler Assistent › Ultra R
     <string name="overlay_repeat_to_confirm">Zur Bestätigung wiederholen</string>
     <string name="toast_ha_configure_on_phone">Konfiguriere diese Home Assistant-Aktion in der Handy-App</string>
     <string name="toast_ha_error">Home Assistant-Fehler: %1$s</string>
+    <string name="anim_action_peek_toggle">Aktionsvorschau</string>
+    <string name="anim_peek_per_button_label">Zeit pro Taste</string>
 </resources>

@@ -662,6 +662,73 @@ fun AnimationEditorScreen(onDone: () -> Unit) {
                     )
                 }
             }
+
+            // Section: Action Peek
+            item(key = "anim_peek_section_hdr") {
+                ListHeader(
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp).transformedHeight(this, transformationSpec),
+                    transformation = SurfaceTransformation(transformationSpec)
+                ) {
+                    Text(
+                        text = context.getString(R.string.anim_action_peek_toggle),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            item(key = "anim_peek_toggle") {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(SlateCardBg)
+                        .clickable { saveOnly(cfg.copy(showActionPeek = !cfg.showActionPeek)) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = context.getString(R.string.anim_action_peek_toggle),
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f).basicMarquee()
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(34.dp)
+                            .height(19.dp)
+                            .clip(CircleShape)
+                            .background(if (cfg.showActionPeek) AccentOrange else Color(0xFF434954))
+                            .padding(2.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(15.dp)
+                                .align(if (cfg.showActionPeek) Alignment.CenterEnd else Alignment.CenterStart)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                        )
+                    }
+                }
+            }
+
+            if (cfg.showActionPeek) {
+                item(key = "anim_peek_per_btn") {
+                    StepRowCard(
+                        title = context.getString(R.string.anim_peek_per_button_label),
+                        valueText = "${cfg.peekPerButtonMs} ms",
+                        onMinus = { saveOnly(cfg.copy(peekPerButtonMs = (cfg.peekPerButtonMs - 100).coerceAtLeast(500))) },
+                        onPlus = { saveOnly(cfg.copy(peekPerButtonMs = (cfg.peekPerButtonMs + 100).coerceAtMost(2000))) }
+                    )
+                }
+            }
         }
     }
 }

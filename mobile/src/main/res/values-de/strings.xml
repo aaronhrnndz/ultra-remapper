@@ -324,4 +324,6 @@
     <string name="ha_reconfirm_desc">Fordert Wiederholung der Geste innerhalb von 2,5 Sekunden</string>
     <string name="ha_phone_only_title">Nur vom Handy senden</string>
     <string name="ha_phone_only_desc">Standardmäßig sendet die Uhr (Handy als Fallback)</string>
+    <string name="anim_action_peek_toggle">Aktionsvorschau</string>
+    <string name="anim_peek_per_button_label">Zeit pro Taste</string>
 </resources>

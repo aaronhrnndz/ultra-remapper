@@ -326,4 +326,6 @@ La solución definitiva para que funcione siempre de forma fiable es congelar Sa
     <string name="overlay_repeat_to_confirm">Repite la acción para confirmar</string>
     <string name="toast_ha_configure_on_phone">Configura esta acción de Home Assistant en la app del móvil</string>
     <string name="toast_ha_error">Error de Home Assistant: %1$s</string>
+    <string name="anim_action_peek_toggle">Vista previa de acciones</string>
+    <string name="anim_peek_per_button_label">Tiempo por botón</string>
 </resources>

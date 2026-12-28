@@ -323,4 +323,6 @@
     <string name="ha_reconfirm_desc">Asks to repeat the gesture within 2.5 seconds</string>
     <string name="ha_phone_only_title">Send only from phone</string>
     <string name="ha_phone_only_desc">By default the watch sends it (and uses phone if unreachable)</string>
+    <string name="anim_action_peek_toggle">Action peek</string>
+    <string name="anim_peek_per_button_label">Time per button</string>
 </resources>

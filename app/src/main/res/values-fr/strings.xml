@@ -320,4 +320,6 @@ Paramètres de la montre › Applications › Applications par défaut › Assis
     <string name="overlay_repeat_to_confirm">Répétez pour confirmer</string>
     <string name="toast_ha_configure_on_phone">Configurez cette action Home Assistant dans l\'app mobile</string>
     <string name="toast_ha_error">Erreur Home Assistant : %1$s</string>
+    <string name="anim_action_peek_toggle">Aperçu des actions</string>
+    <string name="anim_peek_per_button_label">Temps par bouton</string>
 </resources>

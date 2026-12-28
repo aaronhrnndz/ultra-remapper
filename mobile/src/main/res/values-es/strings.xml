@@ -323,4 +323,6 @@
     <string name="ha_reconfirm_desc">Pide repetir el gesto en una ventana de 2,5 segundos</string>
     <string name="ha_phone_only_title">Solo enviar desde el móvil</string>
     <string name="ha_phone_only_desc">Por defecto lo envía el reloj (y usa el móvil si no llega)</string>
+    <string name="anim_action_peek_toggle">Vista previa de acciones</string>
+    <string name="anim_peek_per_button_label">Tiempo por botón</string>
 </resources>
