@@ -795,13 +795,10 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         val maxAlpha = config.intensityPct / 100f
 
         val effElapsed = if (inHandoff) handoffFrozenElapsedMs else elapsedMs
-        // Continuous ring phase: during peek, cycle smoothly at ~1000ms rhythm so ring never stalls or flickers
+        // Continuous monotonic ring phase during peek (no modulo jump/flicker!)
         val ringCycleMs = config.durationMs.toFloat().coerceIn(450f, 2500f)
-        val ringT = if (hasPeek) {
-            ((effElapsed % ringCycleMs) / ringCycleMs).coerceIn(0f, 1f)
-        } else {
-            (effElapsed / totalDurMs).coerceIn(0f, 1f)
-        }
+        val ringCycles = effElapsed / ringCycleMs
+        val singleT = (effElapsed / totalDurMs).coerceIn(0f, 1f)
 
         val env = if (inHandoff) {
             1f
@@ -812,19 +809,20 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
             } else 1f
             min(inEnv, outEnv)
         } else {
-            val inEnv = if (seamlessFromHandoff) 1f else if (ringT < 0.14f) ringT / 0.14f else 1f
-            val outEnv = if (ringT > 0.72f) ((1f - (ringT - 0.72f) / 0.28f).coerceIn(0f, 1f)).pow(1.25f) else 1f
+            val inEnv = if (seamlessFromHandoff) 1f else if (singleT < 0.14f) singleT / 0.14f else 1f
+            val outEnv = if (singleT > 0.72f) ((1f - (singleT - 0.72f) / 0.28f).coerceIn(0f, 1f)).pow(1.25f) else 1f
             min(inEnv, outEnv)
         }
         val a = env * maxAlpha
 
         val speed = config.speedPct / 100f
+        val animT = if (hasPeek) ringCycles else singleT
         when (config.style) {
-            ModeOverlayConfig.STYLE_BREATHING -> drawBreathing(canvas, cx, cy, r, ringT * speed, thickPct, a)
-            ModeOverlayConfig.STYLE_ORBITAL -> drawOrbital(canvas, cx, cy, r, (ringT * speed).coerceAtMost(1f), thickPct, a)
-            ModeOverlayConfig.STYLE_DUALWAVE -> drawDualWave(canvas, cx, cy, r, (ringT * speed).coerceAtMost(1f), thickPct, maxAlpha * env, a)
-            ModeOverlayConfig.STYLE_TWINARC -> drawTwinArc(canvas, cx, cy, r, ringT * speed, thickPct, a)
-            else -> drawBreathing(canvas, cx, cy, r, ringT * speed, thickPct, a)
+            ModeOverlayConfig.STYLE_BREATHING -> drawBreathing(canvas, cx, cy, r, animT * speed, thickPct, a)
+            ModeOverlayConfig.STYLE_ORBITAL -> drawOrbital(canvas, cx, cy, r, (animT * speed).coerceAtMost(1f), thickPct, a)
+            ModeOverlayConfig.STYLE_DUALWAVE -> drawDualWave(canvas, cx, cy, r, (singleT * speed).coerceAtMost(1f), thickPct, maxAlpha * env, a)
+            ModeOverlayConfig.STYLE_TWINARC -> drawTwinArc(canvas, cx, cy, r, animT * speed, thickPct, a)
+            else -> drawBreathing(canvas, cx, cy, r, animT * speed, thickPct, a)
         }
 
         if (hasPeek) {
@@ -1019,7 +1017,7 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         val d1 = hypot(dx, dy)
         val d2 = abs(targetX - elbowX)
         if (abs(dy) > 2f * scale && d1 > 2f && d2 > 2f) {
-            val cornerR = min(26f * scale, min(d1 * 0.46f, d2 * 0.46f))
+            val cornerR = min(9f * scale, min(d1 * 0.25f, d2 * 0.25f))
             val p1x = elbowX - (dx / d1) * cornerR
             val p1y = elbowY - (dy / d1) * cornerR
             val p2x = elbowX + cornerR
@@ -1037,41 +1035,32 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         val endX = pointerTipPos[0]
         val endY = pointerTipPos[1]
 
-        // Dark outer halo for contrast on any watchface
-        pointerLinePaint.strokeWidth = 6.2f * scale
-        pointerLinePaint.color = withAlpha(Color.BLACK, effAlpha * 0.55f)
+        // Solid crisp white pointer line (no outer stroke/border)
+        pointerLinePaint.strokeWidth = 3.6f * scale
+        pointerLinePaint.color = withAlpha(Color.WHITE, effAlpha * 0.92f)
         canvas.drawPath(pointerDrawnPath, pointerLinePaint)
 
-        // Bold mode-colored pointer line
-        pointerLinePaint.strokeWidth = 3.5f * scale
-        pointerLinePaint.color = withAlpha(modeColor, effAlpha * 0.96f)
-        canvas.drawPath(pointerDrawnPath, pointerLinePaint)
-
-        // Prominent glowing pointer dot at watch edge
-        val glowR = 14.5f * scale
+        // Soft mode-colored glow + clean solid white tip ball (no stroke)
+        val glowR = 13f * scale
         fillPaint.shader = RadialGradient(
             endX, endY, glowR,
             intArrayOf(
-                withAlpha(modeColor, effAlpha * 0.92f),
-                withAlpha(modeColor, effAlpha * 0.42f),
+                withAlpha(modeColor, effAlpha * 0.55f),
                 withAlpha(modeColor, 0f)
             ),
-            floatArrayOf(0f, 0.48f, 1f),
+            floatArrayOf(0f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawCircle(endX, endY, glowR, fillPaint)
         fillPaint.shader = null
 
-        fillPaint.color = withAlpha(modeColor, effAlpha)
-        canvas.drawCircle(endX, endY, 6.2f * scale, fillPaint)
-
         fillPaint.color = withAlpha(Color.WHITE, effAlpha)
-        canvas.drawCircle(endX, endY, 3.8f * scale, fillPaint)
+        canvas.drawCircle(endX, endY, 5.4f * scale, fillPaint)
     }
 
     private fun computeStepTextSize(actions: List<PeekAction>, maxAvailW: Float, scale: Float): Float {
-        var size = if (actions.size <= 2) 20f * scale else 18f * scale
-        val minSize = 13.5f * scale
+        var size = if (actions.size <= 2) 24f * scale else 21f * scale
+        val minSize = 14.5f * scale
         while (size > minSize) {
             labelPaint.textSize = size
             val fitsAll = actions.all { labelPaint.measureText(it.label) <= maxAvailW }
@@ -1093,7 +1082,11 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         globalEnv: Float
     ) {
         val n = step.actions.size
-        val rowH = if (n <= 2) 38f * scale else 33f * scale
+        val rowH = when {
+            n <= 2 -> 48f * scale
+            n == 3 -> 41f * scale
+            else -> 36f * scale
+        }
         val contentLeft = cx - r * 0.78f
         val contentRight = cx + r * 0.42f
         val contentW = contentRight - contentLeft
@@ -1103,23 +1096,23 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         val exitTotalSpan = (n - 1) * ROW_EXIT_DELAY_MS + ROW_EXIT_DUR_MS
         val exitStartBase = if (isLast) Float.MAX_VALUE else max(180f, stepDurMs - exitTotalSpan)
 
-        // Soft edge-free radial scrim behind text (no box, no border)
+        // Darker translucent radial scrim behind text (no box, no border)
         val scrimAlpha = easeOutCubic((localMs / 150f).coerceIn(0f, 1f)) *
             (if (!isLast && localMs > exitStartBase) 1f - ((localMs - exitStartBase) / exitTotalSpan).coerceIn(0f, 1f) else 1f) *
             globalEnv
         if (scrimAlpha <= 0.01f) return
-        val scrimR = max(contentW * 0.68f, totalH * 0.95f)
+        val scrimR = max(contentW * 0.80f, totalH * 1.15f)
         fillPaint.shader = RadialGradient(
-            cx - r * 0.14f, peekCenterY, scrimR,
+            cx - r * 0.12f, peekCenterY, scrimR,
             intArrayOf(
-                withAlpha(Color.rgb(6, 8, 12), scrimAlpha * 0.70f),
-                withAlpha(Color.rgb(6, 8, 12), scrimAlpha * 0.40f),
-                withAlpha(Color.rgb(6, 8, 12), 0f)
+                withAlpha(Color.rgb(4, 6, 10), scrimAlpha * 0.88f),
+                withAlpha(Color.rgb(4, 6, 10), scrimAlpha * 0.62f),
+                withAlpha(Color.rgb(4, 6, 10), 0f)
             ),
-            floatArrayOf(0f, 0.55f, 1f),
+            floatArrayOf(0f, 0.58f, 1f),
             Shader.TileMode.CLAMP
         )
-        canvas.drawCircle(cx - r * 0.14f, peekCenterY, scrimR, fillPaint)
+        canvas.drawCircle(cx - r * 0.12f, peekCenterY, scrimR, fillPaint)
         fillPaint.shader = null
 
         // Staggered rows across full width with larger readable typography
@@ -1210,16 +1203,16 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         canvas.save()
         canvas.scale(badgeScale, badgeScale, cx, peekCenterY)
 
-        // Soft radial scrim, no box or border
-        val scrimR = r * 0.62f
+        // Darker radial scrim, no box or border
+        val scrimR = r * 0.72f
         fillPaint.shader = RadialGradient(
             cx, peekCenterY, scrimR,
             intArrayOf(
-                withAlpha(Color.rgb(6, 8, 12), env * 0.68f),
-                withAlpha(Color.rgb(6, 8, 12), env * 0.35f),
-                withAlpha(Color.rgb(6, 8, 12), 0f)
+                withAlpha(Color.rgb(4, 6, 10), env * 0.88f),
+                withAlpha(Color.rgb(4, 6, 10), env * 0.60f),
+                withAlpha(Color.rgb(4, 6, 10), 0f)
             ),
-            floatArrayOf(0f, 0.55f, 1f),
+            floatArrayOf(0f, 0.58f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawCircle(cx, peekCenterY, scrimR, fillPaint)
@@ -1311,7 +1304,7 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
     }
 
     private fun drawBreathing(canvas: Canvas, cx: Float, cy: Float, r: Float, t: Float, thickPct: Float, a: Float) {
-        val pulse = sin(t * PI.toFloat() * 2.2f) * 0.045f
+        val pulse = sin(t * PI.toFloat() * 2.0f) * 0.045f
         val innerR = (r * (1f - thickPct - pulse)).coerceIn(r * 0.15f, r * 0.96f)
         val startStop = (innerR / r).coerceIn(0.05f, 0.95f)
         val mid1 = startStop + (1f - startStop) * 0.45f
