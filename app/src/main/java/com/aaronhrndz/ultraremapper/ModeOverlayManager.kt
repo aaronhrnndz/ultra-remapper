@@ -623,6 +623,9 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         strokeJoin = Paint.Join.ROUND
     }
     private val pointerPath = Path()
+    private val pointerDrawnPath = Path()
+    private val pointerMeasure = PathMeasure()
+    private val pointerTipPos = FloatArray(2)
     private val arcRect = RectF()
     private val cardRect = RectF()
     private val barRect = RectF()
@@ -864,8 +867,23 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         }
         if (activeIdx == -1) return
 
-        // Pointer geometry: connect from action text right edge to watch perimeter edge
-        val pointerCardRight = cx + r * 0.54f
+        // Measure actual text width of this step so the pointer starts right beside the actions
+        val contentLeft = cx - r * 0.78f
+        val maxContentRight = cx + r * 0.42f
+        val iconSlotW = 30f * scale
+        val iconGap = 10f * scale
+        val textStartX = contentLeft + iconSlotW + iconGap
+        val maxAvailTextW = (maxContentRight - textStartX).coerceAtLeast(48f)
+        val activeStep = steps[activeIdx]
+        val stepTextSize = computeStepTextSize(activeStep.actions, maxAvailTextW, scale)
+        labelPaint.textSize = stepTextSize
+        var maxRowTextW = 0f
+        for (act in activeStep.actions) {
+            val ell = TextUtils.ellipsize(act.label, labelPaint, maxAvailTextW, TextUtils.TruncateAt.END).toString()
+            maxRowTextW = max(maxRowTextW, labelPaint.measureText(ell))
+        }
+        val pointerStartX = (textStartX + maxRowTextW + 14f * scale)
+            .coerceIn(cx - r * 0.08f, cx + r * 0.46f)
         val edgeRadius = r * 0.93f
 
         drawLinkedPointer(
@@ -876,7 +894,7 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
             r = r,
             scale = scale,
             ms = ms,
-            pointerStartX = pointerCardRight,
+            pointerStartX = pointerStartX,
             edgeRadius = edgeRadius,
             globalEnv = globalEnv
         )
@@ -990,59 +1008,77 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         val targetY = (cy + sin(rad) * edgeRadius).toFloat()
 
         val startX = pointerStartX
-        val startY = peekCenterY + (targetY - peekCenterY) * 0.18f
-        val elbowX = startX + (targetX - startX) * 0.62f
+        val startY = peekCenterY + (targetY - peekCenterY) * 0.14f
+        val elbowX = startX + (targetX - startX) * 0.34f
         val elbowY = targetY
 
-        val d1 = hypot(elbowX - startX, elbowY - startY)
-        val d2 = abs(targetX - elbowX)
-        val totalLen = (d1 + d2).coerceAtLeast(1f)
-        val drawn = totalLen * lineProgress
-
-        val endX: Float
-        val endY: Float
         pointerPath.reset()
         pointerPath.moveTo(startX, startY)
-        if (drawn <= d1 || d2 <= 0.5f) {
-            val u1 = (drawn / d1.coerceAtLeast(1f)).coerceIn(0f, 1f)
-            endX = startX + (elbowX - startX) * u1
-            endY = startY + (elbowY - startY) * u1
-            pointerPath.lineTo(endX, endY)
-        } else {
-            val u2 = ((drawn - d1) / d2).coerceIn(0f, 1f)
-            endX = elbowX + (targetX - elbowX) * u2
-            endY = targetY
-            pointerPath.lineTo(elbowX, elbowY)
-            pointerPath.lineTo(endX, endY)
+        val dx = elbowX - startX
+        val dy = elbowY - startY
+        val d1 = hypot(dx, dy)
+        val d2 = abs(targetX - elbowX)
+        if (abs(dy) > 2f * scale && d1 > 2f && d2 > 2f) {
+            val cornerR = min(26f * scale, min(d1 * 0.46f, d2 * 0.46f))
+            val p1x = elbowX - (dx / d1) * cornerR
+            val p1y = elbowY - (dy / d1) * cornerR
+            val p2x = elbowX + cornerR
+            pointerPath.lineTo(p1x, p1y)
+            pointerPath.quadTo(elbowX, elbowY, p2x, elbowY)
         }
+        pointerPath.lineTo(targetX, targetY)
 
-        // Subtle dark outer halo on pointer line for contrast
-        pointerLinePaint.strokeWidth = 3.2f * scale
-        pointerLinePaint.color = withAlpha(Color.BLACK, effAlpha * 0.45f)
-        canvas.drawPath(pointerPath, pointerLinePaint)
+        pointerMeasure.setPath(pointerPath, false)
+        val totalLen = pointerMeasure.length.coerceAtLeast(1f)
+        val drawnLen = (totalLen * lineProgress).coerceIn(0f, totalLen)
+        pointerDrawnPath.reset()
+        pointerMeasure.getSegment(0f, drawnLen, pointerDrawnPath, true)
+        pointerMeasure.getPosTan(drawnLen, pointerTipPos, null)
+        val endX = pointerTipPos[0]
+        val endY = pointerTipPos[1]
 
-        // Mode-colored crisp pointer line
-        pointerLinePaint.strokeWidth = 1.8f * scale
-        pointerLinePaint.color = withAlpha(modeColor, effAlpha * 0.92f)
-        canvas.drawPath(pointerPath, pointerLinePaint)
+        // Dark outer halo for contrast on any watchface
+        pointerLinePaint.strokeWidth = 6.2f * scale
+        pointerLinePaint.color = withAlpha(Color.BLACK, effAlpha * 0.55f)
+        canvas.drawPath(pointerDrawnPath, pointerLinePaint)
 
-        // Glowing tip dot at watch edge
-        val glowR = 8.5f * scale
+        // Bold mode-colored pointer line
+        pointerLinePaint.strokeWidth = 3.5f * scale
+        pointerLinePaint.color = withAlpha(modeColor, effAlpha * 0.96f)
+        canvas.drawPath(pointerDrawnPath, pointerLinePaint)
+
+        // Prominent glowing pointer dot at watch edge
+        val glowR = 14.5f * scale
         fillPaint.shader = RadialGradient(
             endX, endY, glowR,
             intArrayOf(
-                withAlpha(modeColor, effAlpha * 0.85f),
-                withAlpha(modeColor, effAlpha * 0.35f),
+                withAlpha(modeColor, effAlpha * 0.92f),
+                withAlpha(modeColor, effAlpha * 0.42f),
                 withAlpha(modeColor, 0f)
             ),
-            floatArrayOf(0f, 0.45f, 1f),
+            floatArrayOf(0f, 0.48f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawCircle(endX, endY, glowR, fillPaint)
         fillPaint.shader = null
 
+        fillPaint.color = withAlpha(modeColor, effAlpha)
+        canvas.drawCircle(endX, endY, 6.2f * scale, fillPaint)
+
         fillPaint.color = withAlpha(Color.WHITE, effAlpha)
-        canvas.drawCircle(endX, endY, 2.8f * scale, fillPaint)
+        canvas.drawCircle(endX, endY, 3.8f * scale, fillPaint)
+    }
+
+    private fun computeStepTextSize(actions: List<PeekAction>, maxAvailW: Float, scale: Float): Float {
+        var size = if (actions.size <= 2) 20f * scale else 18f * scale
+        val minSize = 13.5f * scale
+        while (size > minSize) {
+            labelPaint.textSize = size
+            val fitsAll = actions.all { labelPaint.measureText(it.label) <= maxAvailW }
+            if (fitsAll) break
+            size *= 0.92f
+        }
+        return size.coerceAtLeast(minSize)
     }
 
     private fun drawButtonStep(
@@ -1057,9 +1093,9 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         globalEnv: Float
     ) {
         val n = step.actions.size
-        val rowH = 28f * scale
+        val rowH = if (n <= 2) 38f * scale else 33f * scale
         val contentLeft = cx - r * 0.78f
-        val contentRight = cx + r * 0.50f
+        val contentRight = cx + r * 0.42f
         val contentW = contentRight - contentLeft
         val totalH = n * rowH
         val contentTop = peekCenterY - totalH / 2f
@@ -1072,25 +1108,25 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
             (if (!isLast && localMs > exitStartBase) 1f - ((localMs - exitStartBase) / exitTotalSpan).coerceIn(0f, 1f) else 1f) *
             globalEnv
         if (scrimAlpha <= 0.01f) return
-        val scrimR = max(contentW * 0.65f, totalH * 0.95f)
+        val scrimR = max(contentW * 0.68f, totalH * 0.95f)
         fillPaint.shader = RadialGradient(
-            cx - r * 0.10f, peekCenterY, scrimR,
+            cx - r * 0.14f, peekCenterY, scrimR,
             intArrayOf(
-                withAlpha(Color.rgb(6, 8, 12), scrimAlpha * 0.68f),
-                withAlpha(Color.rgb(6, 8, 12), scrimAlpha * 0.38f),
+                withAlpha(Color.rgb(6, 8, 12), scrimAlpha * 0.70f),
+                withAlpha(Color.rgb(6, 8, 12), scrimAlpha * 0.40f),
                 withAlpha(Color.rgb(6, 8, 12), 0f)
             ),
             floatArrayOf(0f, 0.55f, 1f),
             Shader.TileMode.CLAMP
         )
-        canvas.drawCircle(cx - r * 0.10f, peekCenterY, scrimR, fillPaint)
+        canvas.drawCircle(cx - r * 0.14f, peekCenterY, scrimR, fillPaint)
         fillPaint.shader = null
 
-        // Staggered rows across full width
-        val iconSlotW = 24f * scale
-        val textStartX = contentLeft + iconSlotW + 8f * scale
-        val availTextW = (contentW - iconSlotW - 8f * scale).coerceAtLeast(36f)
-        labelPaint.textSize = 13.8f * scale
+        // Staggered rows across full width with larger readable typography
+        val iconSlotW = 30f * scale
+        val textStartX = contentLeft + iconSlotW + 10f * scale
+        val availTextW = (contentW - iconSlotW - 10f * scale).coerceAtLeast(48f)
+        labelPaint.textSize = computeStepTextSize(step.actions, availTextW, scale)
         val fm = labelPaint.fontMetrics
         val textOffsetY = -(fm.ascent + fm.descent) / 2f
 
@@ -1227,8 +1263,8 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         alpha: Float
     ) {
         iconPaint.color = withAlpha(modeColor, alpha)
-        val dotR = 2.6f * scale
-        val spacing = 6.6f * scale
+        val dotR = 3.6f * scale
+        val spacing = 9.0f * scale
         when (iconType) {
             PeekIconType.SINGLE -> {
                 canvas.drawCircle(cx, cy, dotR, iconPaint)
@@ -1243,8 +1279,8 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
                 canvas.drawCircle(cx + spacing, cy, dotR, iconPaint)
             }
             PeekIconType.LONG -> {
-                val halfW = 7.2f * scale
-                val halfH = 2.3f * scale
+                val halfW = 9.8f * scale
+                val halfH = 3.1f * scale
                 barRect.set(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
                 canvas.drawRoundRect(barRect, halfH, halfH, iconPaint)
             }
