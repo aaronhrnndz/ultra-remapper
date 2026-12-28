@@ -23,8 +23,8 @@ android {
         applicationId = "com.aaronhrndz.ultraremapper"
         minSdk = 30
         targetSdk = 34
-        versionCode = 354
-        versionName = "3.2.24"
+        versionCode = 355
+        versionName = "3.3.0"
 
         buildConfigField("String", "FORGEJO_OTA_TOKEN", "\"$forgejoOtaToken\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

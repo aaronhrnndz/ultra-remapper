@@ -1,7 +1,7 @@
 {
-  "version": "3.1.6",
-  "htmlUrl": "https://codeberg.org/Aaronhrndz/ultra-remapper/releases/tag/v3.1.6",
-  "companionApkUrl": "https://codeberg.org/Aaronhrndz/ultra-remapper/releases/download/v3.1.6/UltraRemapper-Companion-Mobile-v3.1.6.apk",
-  "watchApkUrl": "https://codeberg.org/Aaronhrndz/ultra-remapper/releases/download/v3.1.6/UltraRemapper-Watch-v3.1.6.apk",
-  "notes": "Ultra Remapper v3.1.6: New Last WhatsApp Audio action with native Wear OS voice note picker & player, ExoPlayer 1x/1.5x/2x speed control, bezel list scroll, One UI-style left volume arc, and battery-friendly lifecycle."
+  "version": "3.3.0",
+  "htmlUrl": "https://codeberg.org/Aaronhrndz/ultra-remapper/releases/tag/v3.3.0",
+  "companionApkUrl": "https://codeberg.org/Aaronhrndz/ultra-remapper/releases/download/v3.3.0/ultra-remapper-mobile-v3.3.0.apk",
+  "watchApkUrl": "https://codeberg.org/Aaronhrndz/ultra-remapper/releases/download/v3.3.0/ultra-remapper-watch-v3.3.0.apk",
+  "notes": "Ultra Remapper v3.3.0: Fluid mode-change overlay with sequential button-action peek, pure white callout pointer, WindowManager blur backdrop, inverted watch orientation support (ROTATION_180), gesture icons in action selector, and Forgejo LAN OTA token auth."
 }
