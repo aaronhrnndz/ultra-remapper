@@ -326,4 +326,11 @@
     <string name="ha_phone_only_desc">Standardmäßig sendet die Uhr (Handy als Fallback)</string>
     <string name="anim_action_peek_toggle">Aktionsvorschau</string>
     <string name="anim_peek_per_button_label">Zeit pro Taste</string>
+    <string name="backup_section_title">Sicherung &amp; Wiederherstellung</string>
+    <string name="backup_section_subtitle">Modi, Animationen &amp; Home Assistant exportieren oder importieren</string>
+    <string name="backup_export_btn">Exportieren</string>
+    <string name="backup_import_btn">Importieren</string>
+    <string name="backup_export_ok">Konfiguration exportiert</string>
+    <string name="backup_import_ok">Konfiguration importiert &amp; synchronisiert</string>
+    <string name="backup_error">Ungültige oder unlesbare Sicherungsdatei</string>
 </resources>

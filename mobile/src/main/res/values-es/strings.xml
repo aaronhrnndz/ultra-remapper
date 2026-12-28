@@ -325,4 +325,11 @@
     <string name="ha_phone_only_desc">Por defecto lo envía el reloj (y usa el móvil si no llega)</string>
     <string name="anim_action_peek_toggle">Vista previa de acciones</string>
     <string name="anim_peek_per_button_label">Tiempo por botón</string>
+    <string name="backup_section_title">Copia de seguridad</string>
+    <string name="backup_section_subtitle">Exporta o importa modos, animaciones y Home Assistant</string>
+    <string name="backup_export_btn">Exportar</string>
+    <string name="backup_import_btn">Importar</string>
+    <string name="backup_export_ok">Configuración exportada</string>
+    <string name="backup_import_ok">Configuración importada y sincronizada al reloj</string>
+    <string name="backup_error">Archivo de copia inválido o ilegible</string>
 </resources>

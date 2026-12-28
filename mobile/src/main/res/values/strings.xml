@@ -325,4 +325,11 @@
     <string name="ha_phone_only_desc">By default the watch sends it (and uses phone if unreachable)</string>
     <string name="anim_action_peek_toggle">Action peek</string>
     <string name="anim_peek_per_button_label">Time per button</string>
+    <string name="backup_section_title">Backup &amp; Restore</string>
+    <string name="backup_section_subtitle">Export or import modes, animations &amp; Home Assistant</string>
+    <string name="backup_export_btn">Export</string>
+    <string name="backup_import_btn">Import</string>
+    <string name="backup_export_ok">Configuration exported</string>
+    <string name="backup_import_ok">Configuration imported &amp; synced to watch</string>
+    <string name="backup_error">Invalid or unreadable backup file</string>
 </resources>

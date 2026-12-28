@@ -86,6 +86,14 @@ object HomeAssistantManager {
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_JSON, "") ?: ""
 
+    fun saveConfigJson(context: Context, json: String) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_JSON, json)
+            .apply()
+    }
+
     fun getServers(context: Context): List<HaServerConfig> {
         val raw = getConfigJson(context)
         if (raw.isBlank()) return emptyList()

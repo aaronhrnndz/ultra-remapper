@@ -195,6 +195,24 @@ object ModeStore {
         notifyChanged(context)
     }
 
+    fun importState(
+        context: Context,
+        modes: List<ButtonMode>,
+        activeModeId: String,
+        overlayConfig: ModeOverlayConfig
+    ) {
+        if (modes.isEmpty()) return
+        synchronized(lock) {
+            val validActive = modes.firstOrNull { it.id == activeModeId }?.id ?: modes.first().id
+            prefs(context).edit()
+                .putString(KEY_MODES_JSON, serializeModes(modes).toString())
+                .putString(KEY_ACTIVE_MODE_ID, validActive)
+                .putString(KEY_OVERLAY_CONFIG, overlayConfig.toJson().toString())
+                .apply()
+        }
+        notifyChanged(context)
+    }
+
     /**
      * Returns all globally reserved mode-switch gestures (any gesture assigned to mode_next/mode_prev
      * in any mode is reserved globally across all modes so the user can never get trapped).

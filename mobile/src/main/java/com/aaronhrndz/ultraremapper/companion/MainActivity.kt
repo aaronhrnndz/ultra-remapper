@@ -6,8 +6,10 @@ import android.widget.Toast
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -443,6 +445,122 @@ fun CompanionAppRoot(
                 }
             }
         )
+    }
+
+    val exportConfigLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            val modesArr = org.json.JSONArray()
+            for (m in watchModes) {
+                val mapObj = JSONObject()
+                for ((g, a) in m.mappings) {
+                    if (a.isNotBlank() && a != "none") mapObj.put(g, a)
+                }
+                modesArr.put(JSONObject().apply {
+                    put("id", m.id)
+                    put("name", m.name)
+                    put("color", m.colorArgb)
+                    put("mappings", mapObj)
+                })
+            }
+            val root = JSONObject().apply {
+                put("schemaVersion", 1)
+                put("exportedAt", System.currentTimeMillis())
+                put("appVersion", installedWatchVersion ?: "")
+                put("masterEnabled", isMasterEnabled)
+                put("hapticEnabled", isHapticEnabled)
+                put("betaChannelEnabled", isBetaEnabled)
+                put("activeModeId", activeModeId)
+                put("overlayConfig", overlayConfig.toJson())
+                put("modes", modesArr)
+                put("haConfig", HomeAssistantManager.getConfigJson(context))
+            }
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(root.toString(2).toByteArray(Charsets.UTF_8))
+            }
+            Toast.makeText(context, context.getString(R.string.backup_export_ok), Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            Toast.makeText(context, context.getString(R.string.backup_error), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val importConfigLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            if (raw.isNullOrBlank()) {
+                Toast.makeText(context, context.getString(R.string.backup_error), Toast.LENGTH_SHORT).show()
+                return@rememberLauncherForActivityResult
+            }
+            val root = JSONObject(raw)
+            val modesArr = root.optJSONArray("modes")
+            if (modesArr == null || modesArr.length() == 0) {
+                Toast.makeText(context, context.getString(R.string.backup_error), Toast.LENGTH_SHORT).show()
+                return@rememberLauncherForActivityResult
+            }
+            val parsedModes = mutableListOf<WatchButtonMode>()
+            for (i in 0 until modesArr.length()) {
+                val item = modesArr.optJSONObject(i) ?: continue
+                val id = item.optString("id").takeIf { it.isNotBlank() } ?: continue
+                val name = item.optString("name", "Mode ${i + 1}")
+                val color = item.optInt("color", 0xFFFF5500.toInt())
+                val mmap = mutableMapOf<String, String>()
+                item.optJSONObject("mappings")?.let { mo ->
+                    val ks = mo.keys()
+                    while (ks.hasNext()) {
+                        val k = ks.next()
+                        val v = mo.optString(k)
+                        if (v.isNotBlank() && v != "none") mmap[k] = v
+                    }
+                }
+                parsedModes.add(WatchButtonMode(id = id, name = name, colorArgb = color, mappings = mmap))
+            }
+            if (parsedModes.isEmpty()) {
+                Toast.makeText(context, context.getString(R.string.backup_error), Toast.LENGTH_SHORT).show()
+                return@rememberLauncherForActivityResult
+            }
+            val nextActiveId = root.optString("activeModeId", parsedModes.first().id)
+                .takeIf { id -> parsedModes.any { it.id == id } } ?: parsedModes.first().id
+            val nextOverlay = WatchOverlayConfig.fromJson(root.optJSONObject("overlayConfig"))
+            val nextMaster = root.optBoolean("masterEnabled", isMasterEnabled)
+            val nextHaptic = root.optBoolean("hapticEnabled", isHapticEnabled)
+            val nextBeta = root.optBoolean("betaChannelEnabled", isBetaEnabled)
+            val haCfg = root.optString("haConfig", "")
+
+            if (haCfg.isNotBlank()) {
+                HomeAssistantManager.saveConfigJson(context, haCfg)
+            }
+
+            watchModes = parsedModes
+            activeModeId = nextActiveId
+            if (parsedModes.none { it.id == selectedModeId }) {
+                selectedModeId = nextActiveId
+            }
+            overlayConfig = nextOverlay
+            isMasterEnabled = nextMaster
+            isHapticEnabled = nextHaptic
+            isBetaEnabled = nextBeta
+            UpdateChecker.setBetaChannel(context, nextBeta)
+
+            val cmd = JSONObject().apply {
+                put("type", "import_config")
+                put("modes", modesArr)
+                put("activeModeId", nextActiveId)
+                put("overlayConfig", nextOverlay.toJson())
+                put("masterEnabled", nextMaster)
+                put("hapticEnabled", nextHaptic)
+                put("betaChannelEnabled", nextBeta)
+                if (haCfg.isNotBlank()) put("haConfig", haCfg)
+            }
+            dataLayerBridge.sendCommandToWatch(cmd)
+            Toast.makeText(context, context.getString(R.string.backup_import_ok), Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            Toast.makeText(context, context.getString(R.string.backup_error), Toast.LENGTH_SHORT).show()
+        }
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -2241,6 +2359,67 @@ fun CompanionAppRoot(
                             )
                         }
                         Text("›", color = UltraOrange, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                // 5.5 BACKUP & RESTORE CARD (Export / Import JSON)
+                item(key = "backup_restore_card") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(palette.cardBg)
+                            .border(1.dp, palette.border, RoundedCornerShape(18.dp))
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column {
+                            Text(
+                                text = stringResource(R.string.backup_section_title),
+                                color = palette.textPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            )
+                            Text(
+                                text = stringResource(R.string.backup_section_subtitle),
+                                color = palette.textSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US)
+                                        .format(java.util.Date())
+                                    exportConfigLauncher.launch("ultra-remapper-backup-$stamp.json")
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.backup_export_btn),
+                                    color = palette.textPrimary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    importConfigLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = UltraOrange),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.backup_import_btn),
+                                    color = Color.White,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
                     }
                 }
 

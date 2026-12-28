@@ -249,6 +249,31 @@ class CompanionSyncService : WearableListenerService() {
                                 HomeAssistantManager.saveConfigJson(context, cfgJson)
                             }
                         }
+                        "import_config" -> {
+                            val modesArr = json.optJSONArray("modes")
+                            if (modesArr != null && modesArr.length() > 0) {
+                                val parsedModes = ModeStore.parseModesArray(modesArr.toString())
+                                if (parsedModes.isNotEmpty()) {
+                                    val targetActive = json.optString("activeModeId", parsedModes.first().id)
+                                    val overlayCfg = ModeOverlayConfig.fromJson(json.optJSONObject("overlayConfig"))
+                                    ModeStore.importState(context, parsedModes, targetActive, overlayCfg)
+                                }
+                            }
+                            if (json.has("masterEnabled")) {
+                                SystemRouteHelper.onMasterToggle(context, json.optBoolean("masterEnabled", true))
+                                SystemRouteHelper.syncSamsungRoutes(context)
+                            }
+                            if (json.has("hapticEnabled")) {
+                                Mapping.setHapticFeedbackEnabled(context, json.optBoolean("hapticEnabled", true))
+                            }
+                            if (json.has("betaChannelEnabled")) {
+                                UpdateChecker.setBetaChannel(context, json.optBoolean("betaChannelEnabled", false))
+                            }
+                            val haCfg = json.optString("haConfig")
+                            if (haCfg.isNotBlank()) {
+                                HomeAssistantManager.saveConfigJson(context, haCfg)
+                            }
+                        }
                         "open_a11y" -> {
                             try {
                                 val launchCtx = BottomButtonService.instance ?: context

@@ -326,4 +326,11 @@
     <string name="ha_phone_only_desc">Par défaut la montre l\'envoie (téléphone en secours)</string>
     <string name="anim_action_peek_toggle">Aperçu des actions</string>
     <string name="anim_peek_per_button_label">Temps par bouton</string>
+    <string name="backup_section_title">Sauvegarde &amp; Restauration</string>
+    <string name="backup_section_subtitle">Exporter ou importer modes, animations et Home Assistant</string>
+    <string name="backup_export_btn">Exporter</string>
+    <string name="backup_import_btn">Importer</string>
+    <string name="backup_export_ok">Configuration exportée</string>
+    <string name="backup_import_ok">Configuration importée et synchronisée</string>
+    <string name="backup_error">Fichier de sauvegarde invalide ou illisible</string>
 </resources>
