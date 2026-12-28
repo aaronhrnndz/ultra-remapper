@@ -1,7 +1,17 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val forgejoOtaToken: String = (localProps.getProperty("forgejo.ota.token")
+    ?: System.getenv("FORGEJO_OTA_TOKEN")
+    ?: "").trim()
 
 android {
     namespace = "com.aaronhrndz.ultraremapper"
@@ -13,10 +23,15 @@ android {
         applicationId = "com.aaronhrndz.ultraremapper"
         minSdk = 30
         targetSdk = 34
-        versionCode = 347
-        versionName = "3.2.17"
+        versionCode = 348
+        versionName = "3.2.18"
 
+        buildConfigField("String", "FORGEJO_OTA_TOKEN", "\"$forgejoOtaToken\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     signingConfigs {

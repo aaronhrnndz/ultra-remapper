@@ -408,6 +408,13 @@ object UpdateChecker {
         }
     }
 
+    private fun applyForgejoAuth(urlStr: String, conn: HttpURLConnection) {
+        val token = BuildConfig.FORGEJO_OTA_TOKEN
+        if (token.isNotBlank() && urlStr.startsWith(FORGEJO_LAN_BASE)) {
+            conn.setRequestProperty("Authorization", "token $token")
+        }
+    }
+
     private fun fetchUrlText(
         urlStr: String,
         userAgent: String,
@@ -424,6 +431,7 @@ object UpdateChecker {
                 requestMethod = "GET"
                 if (accept != null) setRequestProperty("Accept", accept)
                 setRequestProperty("User-Agent", userAgent)
+                applyForgejoAuth(urlStr, this)
                 connectTimeout = connectTimeoutMs
                 readTimeout = readTimeoutMs
                 instanceFollowRedirects = true
@@ -593,6 +601,7 @@ object UpdateChecker {
                 connectTimeout = connectTimeoutMs
                 readTimeout = 30000
                 setRequestProperty("User-Agent", "UltraRemapper-OTA")
+                applyForgejoAuth(currentUrl, this)
             }
             if (conn.responseCode in 300..399 && redirects < 4) {
                 val redirectUrl = conn.getHeaderField("Location")
