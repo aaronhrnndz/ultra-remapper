@@ -108,7 +108,10 @@ object ModeOverlayManager {
                 val ringFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                    (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && config.showActionPeek && steps.isNotEmpty()) {
+                        WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                    } else 0)
 
                 fun makeRingParams(windowType: Int) = WindowManager.LayoutParams(
                     WindowManager.LayoutParams.MATCH_PARENT,
@@ -119,6 +122,9 @@ object ModeOverlayManager {
                 ).apply {
                     alpha = 1.0f
                     windowAnimations = 0
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && config.showActionPeek && steps.isNotEmpty()) {
+                        blurBehindRadius = (28f * (screenMinPx / 400f)).roundToInt().coerceIn(8, 48)
+                    }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                         layoutInDisplayCutoutMode =
                             WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -815,6 +821,18 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         }
         val a = env * maxAlpha
 
+        if (hasPeek) {
+            // Uniform full-screen dark backdrop (paired with WindowManager blurBehindRadius on API 31+)
+            val backdropIn = if (seamlessFromHandoff) 1f else (effElapsed / 160f).coerceIn(0f, 1f)
+            val backdropOut = if (effElapsed > outroStartMs) {
+                (1f - (effElapsed - outroStartMs) / OUTRO_MS).coerceIn(0f, 1f)
+            } else 1f
+            val backdropEnv = min(backdropIn, backdropOut) * (if (inHandoff) 1f else 1f)
+            if (backdropEnv > 0.01f) {
+                canvas.drawColor(withAlpha(Color.rgb(4, 6, 10), backdropEnv * 0.62f))
+            }
+        }
+
         val speed = config.speedPct / 100f
         val animT = if (hasPeek) ringCycles else singleT
         when (config.style) {
@@ -868,12 +886,12 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         // Measure actual text width of this step so the pointer starts right beside the actions
         val contentLeft = cx - r * 0.78f
         val maxContentRight = cx + r * 0.42f
-        val iconSlotW = 30f * scale
-        val iconGap = 10f * scale
+        val iconSlotW = 38f * scale
+        val iconGap = 12f * scale
         val textStartX = contentLeft + iconSlotW + iconGap
         val maxAvailTextW = (maxContentRight - textStartX).coerceAtLeast(48f)
         val activeStep = steps[activeIdx]
-        val stepTextSize = computeStepTextSize(activeStep.actions, maxAvailTextW, scale)
+        val stepTextSize = uniformActionTextSize(scale)
         labelPaint.textSize = stepTextSize
         var maxRowTextW = 0f
         for (act in activeStep.actions) {
@@ -1035,40 +1053,18 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         val endX = pointerTipPos[0]
         val endY = pointerTipPos[1]
 
-        // Solid crisp white pointer line (no outer stroke/border)
+        // Pure solid white pointer line (no outer stroke, no tint/gradient)
         pointerLinePaint.strokeWidth = 3.6f * scale
-        pointerLinePaint.color = withAlpha(Color.WHITE, effAlpha * 0.92f)
+        pointerLinePaint.color = withAlpha(Color.WHITE, effAlpha)
         canvas.drawPath(pointerDrawnPath, pointerLinePaint)
 
-        // Soft mode-colored glow + clean solid white tip ball (no stroke)
-        val glowR = 13f * scale
-        fillPaint.shader = RadialGradient(
-            endX, endY, glowR,
-            intArrayOf(
-                withAlpha(modeColor, effAlpha * 0.55f),
-                withAlpha(modeColor, 0f)
-            ),
-            floatArrayOf(0f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(endX, endY, glowR, fillPaint)
+        // Pure solid white tip ball (no stroke, no colored glow)
         fillPaint.shader = null
-
         fillPaint.color = withAlpha(Color.WHITE, effAlpha)
-        canvas.drawCircle(endX, endY, 5.4f * scale, fillPaint)
+        canvas.drawCircle(endX, endY, 5.6f * scale, fillPaint)
     }
 
-    private fun computeStepTextSize(actions: List<PeekAction>, maxAvailW: Float, scale: Float): Float {
-        var size = if (actions.size <= 2) 24f * scale else 21f * scale
-        val minSize = 14.5f * scale
-        while (size > minSize) {
-            labelPaint.textSize = size
-            val fitsAll = actions.all { labelPaint.measureText(it.label) <= maxAvailW }
-            if (fitsAll) break
-            size *= 0.92f
-        }
-        return size.coerceAtLeast(minSize)
-    }
+    private fun uniformActionTextSize(scale: Float): Float = 20f * scale
 
     private fun drawButtonStep(
         canvas: Canvas,
@@ -1082,11 +1078,7 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         globalEnv: Float
     ) {
         val n = step.actions.size
-        val rowH = when {
-            n <= 2 -> 48f * scale
-            n == 3 -> 41f * scale
-            else -> 36f * scale
-        }
+        val rowH = if (n <= 3) 48f * scale else 42f * scale
         val contentLeft = cx - r * 0.78f
         val contentRight = cx + r * 0.42f
         val contentW = contentRight - contentLeft
@@ -1096,30 +1088,11 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         val exitTotalSpan = (n - 1) * ROW_EXIT_DELAY_MS + ROW_EXIT_DUR_MS
         val exitStartBase = if (isLast) Float.MAX_VALUE else max(180f, stepDurMs - exitTotalSpan)
 
-        // Darker translucent radial scrim behind text (no box, no border)
-        val scrimAlpha = easeOutCubic((localMs / 150f).coerceIn(0f, 1f)) *
-            (if (!isLast && localMs > exitStartBase) 1f - ((localMs - exitStartBase) / exitTotalSpan).coerceIn(0f, 1f) else 1f) *
-            globalEnv
-        if (scrimAlpha <= 0.01f) return
-        val scrimR = max(contentW * 0.80f, totalH * 1.15f)
-        fillPaint.shader = RadialGradient(
-            cx - r * 0.12f, peekCenterY, scrimR,
-            intArrayOf(
-                withAlpha(Color.rgb(4, 6, 10), scrimAlpha * 0.88f),
-                withAlpha(Color.rgb(4, 6, 10), scrimAlpha * 0.62f),
-                withAlpha(Color.rgb(4, 6, 10), 0f)
-            ),
-            floatArrayOf(0f, 0.58f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(cx - r * 0.12f, peekCenterY, scrimR, fillPaint)
-        fillPaint.shader = null
-
-        // Staggered rows across full width with larger readable typography
-        val iconSlotW = 30f * scale
-        val textStartX = contentLeft + iconSlotW + 10f * scale
-        val availTextW = (contentW - iconSlotW - 10f * scale).coerceAtLeast(48f)
-        labelPaint.textSize = computeStepTextSize(step.actions, availTextW, scale)
+        // Staggered rows across full width with uniform typography across all buttons & modes
+        val iconSlotW = 38f * scale
+        val textStartX = contentLeft + iconSlotW + 12f * scale
+        val availTextW = (contentW - iconSlotW - 12f * scale).coerceAtLeast(48f)
+        labelPaint.textSize = uniformActionTextSize(scale)
         val fm = labelPaint.fontMetrics
         val textOffsetY = -(fm.ascent + fm.descent) / 2f
 
@@ -1157,7 +1130,6 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
             )
 
             labelPaint.color = withAlpha(Color.WHITE, rowAlpha)
-            labelPaint.setShadowLayer(4f * scale, 0f, 1f * scale, withAlpha(Color.BLACK, rowAlpha * 0.85f))
             val ellipsized = TextUtils.ellipsize(
                 step.actions[j].label,
                 labelPaint,
@@ -1165,7 +1137,6 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
                 TextUtils.TruncateAt.END
             ).toString()
             canvas.drawText(ellipsized, textStartX, rowCy + textOffsetY, labelPaint)
-            labelPaint.clearShadowLayer()
 
             canvas.restore()
         }
@@ -1203,33 +1174,18 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         canvas.save()
         canvas.scale(badgeScale, badgeScale, cx, peekCenterY)
 
-        // Darker radial scrim, no box or border
-        val scrimR = r * 0.72f
-        fillPaint.shader = RadialGradient(
-            cx, peekCenterY, scrimR,
-            intArrayOf(
-                withAlpha(Color.rgb(4, 6, 10), env * 0.88f),
-                withAlpha(Color.rgb(4, 6, 10), env * 0.60f),
-                withAlpha(Color.rgb(4, 6, 10), 0f)
-            ),
-            floatArrayOf(0f, 0.58f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(cx, peekCenterY, scrimR, fillPaint)
-        fillPaint.shader = null
-
         val d = wristDrawable
         if (d != null) {
             val iLeft = (cx - iconSize / 2f).roundToInt()
             val iTop = top.roundToInt()
             d.setBounds(iLeft, iTop, iLeft + iconSize, iTop + iconSize)
+            d.setTint(Color.WHITE)
             d.alpha = (env * 255f).roundToInt().coerceIn(0, 255)
             d.draw(canvas)
         }
 
-        labelPaint.textSize = 13.8f * scale
+        labelPaint.textSize = uniformActionTextSize(scale)
         labelPaint.color = withAlpha(Color.WHITE, env)
-        labelPaint.setShadowLayer(4f * scale, 0f, 1f * scale, withAlpha(Color.BLACK, env * 0.85f))
         val availW = (r * 1.48f).coerceAtLeast(48f)
         val ellipsized = TextUtils.ellipsize(
             action.label,
@@ -1242,7 +1198,6 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         val textCy = top + iconSize + gap + textH / 2f
         val baseline = textCy - (fm.ascent + fm.descent) / 2f
         canvas.drawText(ellipsized, cx - textW / 2f, baseline, labelPaint)
-        labelPaint.clearShadowLayer()
 
         canvas.restore()
     }
@@ -1255,9 +1210,9 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
         scale: Float,
         alpha: Float
     ) {
-        iconPaint.color = withAlpha(modeColor, alpha)
-        val dotR = 3.6f * scale
-        val spacing = 9.0f * scale
+        iconPaint.color = withAlpha(Color.WHITE, alpha)
+        val dotR = 4.6f * scale
+        val spacing = 11.5f * scale
         when (iconType) {
             PeekIconType.SINGLE -> {
                 canvas.drawCircle(cx, cy, dotR, iconPaint)
@@ -1272,8 +1227,8 @@ class ModeOverlayCanvasView(context: Context) : View(context) {
                 canvas.drawCircle(cx + spacing, cy, dotR, iconPaint)
             }
             PeekIconType.LONG -> {
-                val halfW = 9.8f * scale
-                val halfH = 3.1f * scale
+                val halfW = 13.0f * scale
+                val halfH = 4.0f * scale
                 barRect.set(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
                 canvas.drawRoundRect(barRect, halfH, halfH, iconPaint)
             }

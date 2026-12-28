@@ -335,32 +335,6 @@ fun MobileAnimationEditorScreen(
                     }
 
                     if (cfg.showPill) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            positions.forEach { (key, label) ->
-                                val sel = cfg.pillPosition == key
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (sel) UltraOrange else palette.bg)
-                                        .border(1.dp, if (sel) UltraOrange else palette.border, RoundedCornerShape(10.dp))
-                                        .clickable { updateCfg(cfg.copy(pillPosition = key)) }
-                                        .padding(vertical = 8.dp)
-                                ) {
-                                    Text(
-                                        text = label,
-                                        color = if (sel) Color.White else palette.textSecondary,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            }
-                        }
-
                         SliderParamRow(
                             label = stringResource(R.string.anim_pill_size),
                             valueText = "${cfg.pillSizePct}%",

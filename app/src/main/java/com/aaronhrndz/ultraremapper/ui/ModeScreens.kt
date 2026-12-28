@@ -598,52 +598,6 @@ fun AnimationEditorScreen(onDone: () -> Unit) {
             }
 
             if (cfg.showPill) {
-                // Pill Position Dropdown
-                item(key = "anim_pill_pos_dd") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(SlateCardBg)
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth().clickable { posExpanded = !posExpanded }
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(context.getString(R.string.anim_pill_position), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                Text(posLabels[cfg.pillPosition] ?: cfg.pillPosition, color = AccentOrange, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
-                            MatChevronIcon(expanded = posExpanded, tint = Color.White, size = 20.dp)
-                        }
-                        if (posExpanded) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            ModeOverlayConfig.ALL_POSITIONS.forEach { pos ->
-                                val sel = cfg.pillPosition == pos
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (sel) AccentOrange.copy(alpha = 0.2f) else Color(0xFF282E38))
-                                        .clickable {
-                                            saveOnly(cfg.copy(pillPosition = pos))
-                                            posExpanded = false
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                                ) {
-                                    Text(posLabels[pos] ?: pos, color = if (sel) AccentOrange else Color.White, fontSize = 12.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal)
-                                    if (sel) MatCheckIcon(tint = AccentOrange, size = 16.dp)
-                                }
-                                Spacer(modifier = Modifier.height(4.dp))
-                            }
-                        }
-                    }
-                }
-
                 item(key = "anim_pill_size") {
                     StepRowCard(
                         title = context.getString(R.string.anim_pill_size),

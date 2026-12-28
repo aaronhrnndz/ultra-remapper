@@ -42,6 +42,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -72,6 +73,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -1677,6 +1681,7 @@ private fun ModeHomePage(
                                     if (reserved != null) onReservedGesture(reserved.ownerModeName)
                                     else onPick(gesture)
                                 },
+                                icon = { GestureGlyphIcon(gesture, Color.White) },
                                 label = {
                                     Text(
                                         if (reserved != null) "🔒 $name" else name,
@@ -1777,6 +1782,7 @@ private fun ModeHomePage(
                                         if (reserved != null) onReservedGesture(reserved.ownerModeName)
                                         else onPick(gesture)
                                     },
+                                    icon = { GestureGlyphIcon(gesture, Color.White) },
                                     label = {
                                         Text(
                                             if (reserved != null) "🔒 $name" else name,
@@ -1878,6 +1884,7 @@ private fun ModeHomePage(
                                     if (reserved != null) onReservedGesture(reserved.ownerModeName)
                                     else onPick(gesture)
                                 },
+                                icon = { GestureGlyphIcon(gesture, Color.White) },
                                 label = {
                                     Text(
                                         if (reserved != null) "🔒 $name" else name,
@@ -1968,6 +1975,7 @@ private fun ModeHomePage(
                                     if (reserved != null) onReservedGesture(reserved.ownerModeName)
                                     else onPick(gesture)
                                 },
+                                icon = { GestureGlyphIcon(gesture, Color.White) },
                                 label = {
                                     Text(
                                         if (reserved != null) "🔒 $name" else name,
@@ -2024,6 +2032,43 @@ private fun ModeHomePage(
         }
         // Colored perimeter ring drawn above cards so it never gets covered
         ModePerimeterRing(colorArgb = mode.colorArgb)
+    }
+}
+
+@Composable
+private fun GestureGlyphIcon(gesture: String, tint: Color = Color.White) {
+    Canvas(modifier = Modifier.size(width = 24.dp, height = 16.dp)) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val dotR = 2.6.dp.toPx()
+        val spacing = 6.6.dp.toPx()
+        when (gesture) {
+            "single", "bottom_single" -> {
+                drawCircle(color = tint, radius = dotR, center = Offset(cx, cy))
+            }
+            "double", "top_double", "bottom_double_tap" -> {
+                drawCircle(color = tint, radius = dotR, center = Offset(cx - spacing * 0.5f, cy))
+                drawCircle(color = tint, radius = dotR, center = Offset(cx + spacing * 0.5f, cy))
+            }
+            "bottom_triple_tap" -> {
+                drawCircle(color = tint, radius = dotR, center = Offset(cx - spacing, cy))
+                drawCircle(color = tint, radius = dotR, center = Offset(cx, cy))
+                drawCircle(color = tint, radius = dotR, center = Offset(cx + spacing, cy))
+            }
+            "long", "top_long", "bottom_long" -> {
+                val w = 16.dp.toPx()
+                val h = 4.6.dp.toPx()
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(cx - w / 2f, cy - h / 2f),
+                    size = Size(w, h),
+                    cornerRadius = CornerRadius(h / 2f, h / 2f)
+                )
+            }
+            else -> {
+                drawCircle(color = tint, radius = dotR, center = Offset(cx, cy))
+            }
+        }
     }
 }
 
