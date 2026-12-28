@@ -9,9 +9,15 @@ val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
-val forgejoOtaToken: String = (localProps.getProperty("forgejo.ota.token")
-    ?: System.getenv("FORGEJO_OTA_TOKEN")
-    ?: "").trim()
+val isPublicRelease = project.findProperty("publicRelease")?.toString()?.toBoolean() == true ||
+    System.getenv("PUBLIC_RELEASE") == "true"
+val forgejoOtaToken: String = if (isPublicRelease) {
+    ""
+} else {
+    (localProps.getProperty("forgejo.ota.token")
+        ?: System.getenv("FORGEJO_OTA_TOKEN")
+        ?: "").trim()
+}
 
 android {
     namespace = "com.aaronhrndz.ultraremapper"
