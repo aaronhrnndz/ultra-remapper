@@ -1,7 +1,7 @@
 {
-  "version": "3.3.0",
-  "htmlUrl": "https://codeberg.org/Aaronhrndz/ultra-remapper/releases/tag/v3.3.0",
-  "companionApkUrl": "https://codeberg.org/Aaronhrndz/ultra-remapper/releases/download/v3.3.0/ultra-remapper-mobile-v3.3.0.apk",
-  "watchApkUrl": "https://codeberg.org/Aaronhrndz/ultra-remapper/releases/download/v3.3.0/ultra-remapper-watch-v3.3.0.apk",
-  "notes": "Ultra Remapper v3.3.0: Fluid mode-change overlay with sequential button-action peek, pure white callout pointer, WindowManager blur backdrop, inverted watch orientation support (ROTATION_180), gesture icons in action selector, and Forgejo LAN OTA token auth."
+  "version": "3.3.1",
+  "htmlUrl": "https://codeberg.org/Aaronhrndz/ultra-remapper/releases/tag/v3.3.1",
+  "companionApkUrl": "https://codeberg.org/Aaronhrndz/ultra-remapper/releases/download/v3.3.1/ultra-remapper-mobile-v3.3.1.apk",
+  "watchApkUrl": "https://codeberg.org/Aaronhrndz/ultra-remapper/releases/download/v3.3.1/ultra-remapper-watch-v3.3.1.apk",
+  "notes": "Ultra Remapper v3.3.1: Export and import full configuration JSON (modes, mappings, overlay/peek settings, switches & Home Assistant) from the mobile companion with live DataLayer sync to watch."
 }

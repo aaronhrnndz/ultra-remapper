@@ -45,7 +45,15 @@
 - **Dynamic N-Modes System (v3.0)**: Create unlimited button-mapping profiles, each with its own name, custom RGB color, and button/gesture layout (with automatic migration of existing v2.x settings).
   - **Unlimited Button Combinations (Global Mode-Switch)**: Assign `Switch mode (Next/Previous)` to any button or gesture to cycle through unlimited profiles—giving you virtually unlimited button combinations. That switch gesture is automatically reserved globally across all modes so you never get trapped.
   - **Watch & Mobile Carousels**: Samsung-style circular carousel on the watch (`⚙ • • • +` curved indicator, rotary bezel support, RGB color wheel) and full-card `HorizontalPager` carousel on the Phone Companion.
-  - **Futuristic Mode Overlay & Mode-Count Haptics**: 4 customizable perimeter ring animations (*Breathing Plasma*, *Orbital Sweep*, *Dual Shockwave*, *Twin Plasma Arcs*), solid mode-colored pill (position, size, opacity), live preview editor on both watch & phone, and distinct haptic feedback that vibrates **N times matching the mode number** (1 pulse for Mode 1, 2 for Mode 2, etc.) so you know which mode is active without looking.
+  - **Futuristic Mode Overlay, Action Peek & Mode-Count Haptics**:
+    - 4 customizable perimeter ring animations (*Breathing Plasma*, *Orbital Sweep*, *Dual Shockwave*, *Twin Plasma Arcs*), center-to-top docking mode pill (size & opacity), and live preview editor on both watch & phone.
+    - **Sequential Action Peek (v3.3.0)**: When switching modes, the overlay smoothly blurs the background and peeks each configured button's actions one by one with staggered animations, pure white 2-segment callout pointers, and crisp gesture icons (`●`, `●●`, `●●●`, `▬`, and wrist gesture icon)—with configurable per-button timing (`1300 ms` default) and automatic **Inverted Watch Orientation (`ROTATION_180`)** support for left-wrist / buttons-on-left setups.
+    - Distinct haptic feedback that vibrates **N times matching the mode number** (1 pulse for Mode 1, 2 for Mode 2, etc.) so you know which mode is active without looking.
+- **Home Assistant Multi-Server Integration (v3.2)**:
+  - Configure multiple Home Assistant instances (primary + fallback URL, Long-Lived Access Token) and custom service actions directly from the Phone Companion.
+  - Supports custom JSON payloads, watch-first or phone-only execution, custom confirmation toasts, and an optional **2.5s blur reconfirmation overlay** to prevent accidental triggers.
+- **Last WhatsApp Audio Player (v3.1)**: Map any button to fetch and play recent WhatsApp voice notes from your phone directly on the watch with ExoPlayer **1x / 1.5x / 2x** speed control and rotary bezel volume/scroll.
+- **Backup & Restore (v3.3.1)**: Export and import your complete configuration (all modes, button mappings, overlay/peek settings, switches, and Home Assistant servers/actions) as a portable `.json` file from the Phone Companion with instant Bluetooth sync to the watch.
 - **Ultra Remapper Phone Companion App**: Modern, lightweight Material 3 companion app for your phone with zero idle battery drain. Configures your watch modes, buttons, animations, toggles options, and syncs states over native Bluetooth DataLayer.
 - **Guided 3-Step Wireless ADB Wizard**:
   - **Automatic Port & PIN Detection**: The watch accessibility service reads the watch IP, 6-digit PIN, and ADB ports straight from Wear OS Developer Settings and streams them to the phone companion via Bluetooth. No manual typing or port scanning needed!
@@ -72,9 +80,9 @@
 - **Smart Diagnostics**: Warning banners only appear when an active shortcut needs attention, with direct jump-to-fix shortcuts.
 - **Samsung Health Foreground Handover**: When Samsung Health is actively recording an exercise, the Action button yields seamlessly to native workout controls (pause/lap).
 - **RGBW Tactical Flashlight**: Touch wheel and bezel-based continuous hue tuning + auto Max/Boost hardware cycling for Samsung's native white flashlight.
-- **Smart Utilities**: Water lock, speaker water ejection sweep, LTE toggle, GPS parking saver & walking navigation back to car, DND sync, and Home Assistant voice assist.
+- **Smart Utilities & Interface Navigation**: Water lock, speaker water ejection sweep, LTE toggle, GPS parking saver & walking navigation back to car, DND sync, 4-way UI swipe actions (*Interface Navigation*), and Home Assistant voice assist / custom REST actions.
 - **Autonomous OTA Updates**: Background release checks with in-watch and in-companion direct installers.
-- **Wear OS Tile & Watchface Complications**: Quick-toggle **Wireless ADB Tile** and **Complications** (`SHORT_TEXT` / `LONG_TEXT` with live IP:port) for instant 1-tap ADB access straight from your watchface.
+- **Wear OS Tile & Watchface Complications**: Quick-toggle **Wireless ADB Tile**, **Wireless ADB Complications** (`SHORT_TEXT` / `LONG_TEXT` with live IP:port), and **Active Mode Watchface Complication** (curved & circular) showing your active mode at a glance.
 
 ---
 
@@ -87,7 +95,7 @@
 
 Download the latest prebuilt APKs from the [**GitHub Releases**](https://github.com/aaronhrnndz/ultra-remapper/releases/latest) page (or [**Codeberg Mirror**](https://codeberg.org/Aaronhrndz/ultra-remapper/releases)):
 - **`ultra-remapper-watch-vX.X.X.apk`**: App for your Wear OS smartwatch.
-- **`ultra-remapper-companion-vX.X.X.apk`**: Companion app for your Android phone.
+- **`ultra-remapper-mobile-vX.X.X.apk`**: Companion app for your Android phone.
 
 > [!TIP]
 > You can install the **Phone Companion App** first, and it will automatically guide you through pairing, installing, and configuring Ultra Remapper on your watch with 1 click over Wireless ADB!
@@ -96,7 +104,7 @@ Download the latest prebuilt APKs from the [**GitHub Releases**](https://github.
 
 ### Method A: Grant Permissions & Setup via Phone Companion (Recommended)
 
-1. Install `UltraRemapper-Companion-Mobile-vX.X.X.apk` on your Android phone.
+1. Install `ultra-remapper-mobile-vX.X.X.apk` on your Android phone.
 2. Open the Companion app. It connects to your watch immediately via Bluetooth.
 3. Open **Settings › Wireless ADB Connection** inside the app.
 4. Follow the **3-Step Wizard**:
@@ -124,7 +132,7 @@ Download the latest prebuilt APKs from the [**GitHub Releases**](https://github.
    ```
 2. Install the watch APK:
    ```bash
-   adb install -r UltraRemapper-Watch-*.apk
+   adb install -r ultra-remapper-watch-*.apk
    ```
 3. **All-In-One Megacommand** (grants all elevated permissions in 1 second):
    ```bash
